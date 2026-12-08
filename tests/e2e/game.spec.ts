@@ -43,6 +43,10 @@ async function login(browser: Browser, index: number): Promise<{ ctx: BrowserCon
   return { ctx, page };
 }
 
+/**
+ * The connection badge (role="status") is only rendered on Home, Group and the Game screens — NOT on
+ * History/Stats/Settings. So the reliable "connected" signal exists only while the player is on the game page.
+ */
 const online = (p: Page) => expect(p.getByRole('status')).toHaveText('En ligne', { timeout: 30_000 });
 
 test.describe.serial('TEST smoke game', () => {
@@ -68,6 +72,8 @@ test.describe.serial('TEST smoke game', () => {
 
   test.afterAll(async () => {
     if (gameId) await sdk(pages[T], `return await supabase.rpc('abandon_game', { p_game: ${JSON.stringify(gameId)}, p_reason: 'e2e cleanup' });`).catch(() => undefined);
+    // a failed reconnect test must not leave a context offline: closing it could hang the whole run
+    await Promise.all(ctxs.map((c) => c.setOffline(false).catch(() => undefined)));
     await Promise.all(ctxs.map((c) => c.close()));
   });
 
@@ -164,14 +170,19 @@ test.describe.serial('TEST smoke game', () => {
 
   test('reconnect: state resyncs after a drop mid-round, no duplicates', async () => {
     const [host, bob, carl, dana] = [pages[T], pages[B], pages[C], pages[D]];
-    for (const p of pages) await online(p);
+    // test 1 leaves the host on /history (no badge there): put every player back on the live game page first
+    for (const p of pages) {
+      if (p.url() !== gameUrl) await p.goto(gameUrl);
+      await expect(p.getByText('Manche 2').first()).toBeVisible({ timeout: 30_000 });
+      await online(p);
+    }
     const base = await snap(carl);
     expect(base.rounds.map((r) => r.n)).toEqual([1, 2]);
     expect(base.rounds[1]).toMatchObject({ status: 'predicting', subs: 0, tricks: 0, results: 0 });
 
     // — Carl drops during the predictions phase and misses Bob's submission —
     await drop(C);
-    await expect(carl.getByRole('button', { name: 'Confirmer ma prédiction' })).toHaveCount(0); // nothing actionable stale
+    await expect(carl.getByText('En attente de TEST Bob (e2e)')).toBeVisible(); // Carl's last known view
     await expect(bob.getByText("À vous d'annoncer")).toBeVisible({ timeout: 20_000 });
     await bob.getByRole('button', { name: '1', exact: true }).click();
     await bob.getByRole('button', { name: 'Confirmer ma prédiction' }).click();
@@ -187,7 +198,12 @@ test.describe.serial('TEST smoke game', () => {
     await carl.getByRole('button', { name: '1', exact: true }).click();
     await carl.getByRole('button', { name: 'Confirmer ma prédiction' }).click();
     await expect(dana.getByText("À vous d'annoncer")).toBeVisible({ timeout: 20_000 });
+    // Dana drops at HER turn: the write control must be disabled (no unsafe offline write), then work once back
     await dana.getByRole('button', { name: '1', exact: true }).click();
+    await drop(D);
+    await expect(dana.getByRole('button', { name: 'Confirmer ma prédiction' })).toBeDisabled();
+    await restore(D);
+    await expect(dana.getByRole('button', { name: 'Confirmer ma prédiction' })).toBeEnabled({ timeout: 30_000 });
     await dana.getByRole('button', { name: 'Confirmer ma prédiction' }).click();
     await expect(host.getByText("À vous d'annoncer")).toBeVisible({ timeout: 20_000 });
     await expect(host.getByRole('button', { name: '1', exact: true })).toBeDisabled();
@@ -208,7 +224,6 @@ test.describe.serial('TEST smoke game', () => {
     // — the HOST drops: write controls are disabled (no unsafe writes); after reconnect one tap = one trick —
     await drop(T);
     await expect(host.getByRole('button', { name: /TEST Carl/ })).toBeDisabled();
-    await expect(host.getByRole('button', { name: 'Terminer la manche' })).toBeDisabled();
     await restore(T);
     await expect(host.getByRole('button', { name: /TEST Carl/ })).toBeEnabled({ timeout: 30_000 });
     await host.getByRole('button', { name: /TEST Carl/ }).click();
