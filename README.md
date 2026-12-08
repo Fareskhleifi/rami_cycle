@@ -69,6 +69,17 @@ npm run test:e2e         # Playwright, iPhone viewport — needs a real Supabase
 The DB integration tests run the real migrations and exercise RLS, hidden predictions, turn order, the last-bidder rule,
 host-only actions, correction + audit, and game completion.
 
+## Environments (staging vs production)
+Use two separate Supabase projects: **production** (real group) and **staging** (everything else: previews, E2E).
+- Vercel: set `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` twice — values of the production project scoped to
+  *Production* only, values of the staging project scoped to *Preview* (and Development).
+- Local `.env` should point to **staging**. Never run E2E tests against production.
+- Initialise a new staging project from the committed migrations only: `supabase link --project-ref <staging-ref>`,
+  then `supabase db push --dry-run --remote` (check the printed `Target:` line!) and finally `supabase db push --remote`.
+  Also enable *Anonymous sign-ins* in the dashboard. Never run `db reset --remote`.
+- `scripts/seed-test-smoke.mjs` creates the `TEST smoke` group and its four labelled players in staging (it refuses to
+  run against `PROTECTED_REF`, the production project ref). Its output `E2E_GROUP_CODE` is what `npm run test:e2e` needs.
+
 ## Deploy
 Vercel: import the repo, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, add a rewrite of all paths to `/index.html`
 (`vercel.json` included). In Supabase → Authentication → URL configuration, add the Vercel domain.
