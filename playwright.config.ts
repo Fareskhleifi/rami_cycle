@@ -9,6 +9,7 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 180_000,
   workers: 1,
+  globalTimeout: 600_000, // always end with a report instead of being killed from outside
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:5173',
