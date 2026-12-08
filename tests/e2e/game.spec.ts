@@ -5,8 +5,8 @@ import { existsSync, mkdirSync } from 'node:fs';
  * E2E against the REAL Supabase project, inside the existing `TEST smoke` group only.
  *  - No groups or players are created: the four labelled test profiles are recovered with the group code.
  *  - Each player's anonymous session is saved in .e2e-auth/ and reused, so runs don't pile up auth users.
- *  - One game per run, named "E2E TEST ONLY - do not reuse", scored with the TEST-ONLY formula
- *    (exact +10, wrong 0, -2 per trick of difference). It is abandoned at the end so it never blocks the group.
+ *  - One game per run, named "E2E TEST ONLY - do not reuse", played with the fixed penalty rules (rules v2)
+ *    (points = |prediction - actual|, lower is better, elimination at 10). It is abandoned at the end so it never blocks the group.
  * Needs E2E_GROUP_CODE (invite code of TEST smoke). Two serial tests share the game:
  *  1. full round 1 (hidden predictions, forbidden value, reveal, tricks, results, Realtime)
  *  2. reconnect during round 2 (see "reconnect" test)
@@ -94,11 +94,7 @@ test.describe.serial('TEST smoke game', () => {
     await host.goto('/new-game');
     await host.getByLabel('Nom de la partie (optionnel)').fill(GAME_NAME);
     for (const n of PLAYERS) await host.locator('button[aria-pressed]').filter({ hasText: n }).first().click();
-    await host.getByRole('radio', { name: 'Formule' }).click();
-    await host.getByLabel('Points si la prédiction est exacte').fill('10');
-    await host.getByLabel('Points si la prédiction est fausse').fill('0');
-    await host.getByLabel("Pénalité par pli d'écart").fill('2');
-    await host.getByRole('checkbox').check();
+    await expect(host.getByText('Règles')).toBeVisible(); // fixed rules summary: nothing to configure or confirm
     await host.getByRole('button', { name: 'Créer la partie' }).click();
     await expect(host.getByRole('heading', { name: GAME_NAME })).toBeVisible();
     gameUrl = host.url();
@@ -148,12 +144,12 @@ test.describe.serial('TEST smoke game', () => {
     await expect(pages[C].getByText('Plis : 5 / 5')).toBeVisible({ timeout: 20_000 });
     await host.getByRole('button', { name: 'Terminer la manche' }).click();
 
-    // results: T 2/2 +10, B 0/3 -6, C 1/0 -2, D 1/0 -2 ; visible on another client without reload
+    // penalty results: T 2/2 → 0, B 0/3 → +3, C 1/0 → +1, D 1/0 → +1 ; visible on another client without reload
     const carl = pages[C];
     await expect(carl.getByText('Manche 2').first()).toBeVisible({ timeout: 20_000 });
-    for (const pts of ['+10', '-6', '-2']) await expect(carl.getByText(pts, { exact: true }).first()).toBeVisible();
+    for (const pts of ['+3', '+1']) await expect(carl.getByText(pts, { exact: true }).first()).toBeVisible();
     const scores = (await sdk(carl, `const { data } = await supabase.from('game_players').select('final_score').eq('game_id', ${JSON.stringify(gameId)}); return data.map(x => x.final_score).sort((a,b)=>a-b);`)) as number[];
-    expect(scores).toEqual([-6, -2, -2, 10]);
+    expect(scores).toEqual([0, 1, 1, 3]); // computed by the database, lower is better
     await host.goto('/history');
     await expect(host.locator('a[href="/history/' + gameId + '"]')).toContainText('1 manche(s)'); // this run's game only
   });

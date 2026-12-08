@@ -36,8 +36,8 @@ export default function Stats() {
   const lists: { title: string; rows: { id: string; v: string; sort: number }[] }[] = [
     { title: t('stats.byWins'), rows: board.map((s) => ({ id: s.playerId, v: `${s.gamesWon}/${s.gamesPlayed}`, sort: s.gamesWon })) },
     { title: t('stats.byAccuracy'), rows: board.filter((s) => s.rounds > 0).map((s) => ({ id: s.playerId, v: pct(s.predictionAccuracy), sort: s.predictionAccuracy })) },
-    { title: t('stats.byAvgScore'), rows: board.filter((s) => s.gamesPlayed > 0).map((s) => ({ id: s.playerId, v: s.avgScorePerGame.toFixed(1), sort: s.avgScorePerGame })) },
-    { title: t('stats.byPoints'), rows: board.filter((s) => s.rounds > 0).map((s) => ({ id: s.playerId, v: String(s.totalPoints), sort: s.totalPoints })) },
+    { title: t('stats.byAvgScore'), rows: board.filter((s) => s.gamesPlayed > 0).map((s) => ({ id: s.playerId, v: s.avgScorePerGame.toFixed(1), sort: -s.avgScorePerGame })) }, // lower is better
+    { title: t('stats.byPoints'), rows: board.filter((s) => s.rounds > 0).map((s) => ({ id: s.playerId, v: String(s.totalPoints), sort: -s.totalPoints })) }, // lower is better
   ];
   const h2h = a && b && a !== b ? headToHead(a, b, history) : null;
   const sel = 'surface min-h-11 w-full rounded-xl border border-line px-2 text-sm';

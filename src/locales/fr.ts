@@ -159,4 +159,11 @@ export const fr = {
   'local.err.tricks_incomplete': "Tous les plis ne sont pas enregistrés",
   'local.err.invalid_value': "Nombre de plis invalide",
   'local.err.sum_mismatch': "Le total des plis doit être égal au nombre de cartes",
+  'err.target_invalid': 'Le score d\'élimination doit être un entier positif',
+  'err.scoring_is_fixed': 'Le calcul des points est fixe et ne peut pas être modifié',
+  'err.correction_changes_elimination': 'Cette correction changerait les éliminations déjà prononcées : impossible',
+  'rules.title': 'Règles',
+  'rules.summary': "Chaque manche : points de pénalité = écart entre le prévu et le réalisé (−1 si, avec 1 seule carte, vous annoncez 1 et gagnez le pli). Le plus petit score est le meilleur. À {target} points ou plus, un joueur est éliminé définitivement. La partie s'arrête quand il reste {winners} joueur(s) : ce sont les vainqueurs.",
+  'game.eliminatedIn': 'Éliminé (manche {n})',
+  'results.noWinner': 'Aucun vainqueur',
 } as const;

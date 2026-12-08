@@ -21,7 +21,7 @@ export function RoundDetail({
   const audit = useQuery({ queryKey: ['audit', game.id], queryFn: () => api.listAudit(game.id) });
   const corrected = audit.data?.some((a) => a.round_id === round.id && a.action_type === 'round_corrected') ?? false;
   const p = (id: string) => players.find((x) => x.id === id);
-  const order = orderFrom(game, round.dealer_player_id);
+  const order = orderFrom(game, round);
   const rows = order.map((id) => ({ id, r: round.round_results.find((x) => x.player_id === id) })).filter((x) => x.r);
   const tricks = [...round.tricks].sort((a, b) => a.trick_number - b.trick_number);
   const acked = round.round_acks.some((a) => a.player_id === me?.player.id);

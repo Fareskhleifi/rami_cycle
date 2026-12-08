@@ -19,6 +19,21 @@ export function nextDealer(seats: Seat[], currentDealer: Id): Id {
   return order[(i + 1) % order.length];
 }
 
+/**
+ * Next dealer after `current`, clockwise, skipping eliminated players. `current` may itself be eliminated
+ * (it still has a seat). Returns null when nobody else is active.
+ */
+export function nextActiveDealer(seats: Seat[], current: Id, activeIds: Id[]): Id | null {
+  const order = seatOrder(seats);
+  const i = order.indexOf(current);
+  if (i < 0) throw new Error('Dealer is not seated');
+  for (let step = 1; step <= order.length; step++) {
+    const candidate = order[(i + step) % order.length];
+    if (activeIds.includes(candidate)) return candidate;
+  }
+  return null;
+}
+
 /** The dealer opens the prediction announcements, then clockwise: dealer is first. */
 export function predictionOrder(seats: Seat[], dealer: Id): Id[] {
   const order = seatOrder(seats);

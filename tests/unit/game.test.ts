@@ -172,7 +172,7 @@ describe('history statistics', () => {
     expect(a.totalTricks).toBe(2);
     expect(a.predictionAccuracy).toBe(0);
     expect(a.avgPredictionError).toBe(1);
-    expect(a.bestGameScore).toBe(11);
+    expect(a.bestGameScore).toBe(4); // lower is better (rules v2)
     expect(computePlayerStats('Z', games).gamesPlayed).toBe(0);
   });
   it('head-to-head only uses shared finished games', () => {

@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n';
 import { Avatar, Badge, Button, Card, Confirm } from '@/components/ui/kit';
 import { canRecordTrick, tallyTricks, validateActuals } from '@/features/game';
 import {
-  completeRound, currentRound, nameOf, predictionOrderOf, predictionScreen, recordTrick, scoredRounds, scoresNow, setRecording,
+  completeRound, currentRound, nameOf, participantsOf, predictionOrderOf, predictionScreen, recordTrick, scoredRounds, scoresNow, setRecording,
   standings, startPlaying, submitPrediction, undoTrick, visiblePredictions, type LocalGame,
 } from '@/features/local/engine';
 import { DarkCard, Handoff, LocalHeader, errText } from './parts';
@@ -25,6 +25,7 @@ export default function LocalPlay() {
 
   const round = currentRound(game);
   const scores = scoresNow(game);
+  const eliminated = standings(game).eliminatedInRound;
   const submitted = Object.keys(round.predictions);
 
   return (
@@ -40,11 +41,12 @@ export default function LocalPlay() {
         </div>
 
         <Card className="divide-y divide-line p-0">
-          {[...game.players].sort((a, b) => scores[b.id] - scores[a.id]).map((p) => (
-            <div key={p.id} className="flex items-center gap-3 p-3">
+          {[...game.players].sort((a, b) => scores[a.id] - scores[b.id]).map((p) => (
+            <div key={p.id} className={cn('flex items-center gap-3 p-3', eliminated[p.id] !== undefined && 'opacity-50')}>
               <Avatar name={p.name} size={36} />
               <span className="flex-1 font-semibold">{p.name}{p.id === round.dealerId && <span className="ms-1 text-xs text-gold">●</span>}</span>
-              {round.status === 'predicting' && (submitted.includes(p.id) ? <Lock className="size-4 text-ok" aria-label={t('game.submitted')} /> : <span className="text-xs text-mute">…</span>)}
+              {eliminated[p.id] !== undefined && <Badge tone="bad">{t('game.eliminatedIn', { n: eliminated[p.id] })}</Badge>}
+              {eliminated[p.id] === undefined && round.status === 'predicting' && (submitted.includes(p.id) ? <Lock className="size-4 text-ok" aria-label={t('game.submitted')} /> : <span className="text-xs text-mute">…</span>)}
               <span className="w-10 text-end text-xl font-bold tabular-nums">{scores[p.id]}</span>
             </div>
           ))}
@@ -124,7 +126,7 @@ function Selector({ cards, forbidden, name, onSubmit }: { cards: number; forbidd
 function Playing({ game, quick, setQuick, apply }: { game: LocalGame; quick: Record<string, number>; setQuick: (q: Record<string, number>) => void; apply: (fn: (g: LocalGame) => LocalGame) => boolean }) {
   const { t } = useI18n();
   const round = currentRound(game);
-  const ids = game.players.map((p) => p.id);
+  const ids = participantsOf(game); // only the players still in the game
   const live = round.recording === 'live';
   const actuals = live ? tallyTricks(round.tricks, ids) : Object.fromEntries(ids.map((id) => [id, quick[id] ?? 0]));
   const complete = live ? round.tricks.length === round.cards : validateActuals(actuals, round.cards) === 'ok';
@@ -235,7 +237,7 @@ function Results({ game }: { game: LocalGame }) {
         <DarkCard className="space-y-3 text-center">
           <Trophy className="mx-auto size-9 text-gold" />
           <p className="text-xs uppercase tracking-wide text-gold">{t('results.winners')}</p>
-          <p className="text-xl font-bold">{end.qualifiers.map((id) => nameOf(game, id)).join(' · ')}</p>
+          <p className="text-xl font-bold">{end.winners.map((id) => nameOf(game, id)).join(' · ') || t('results.noWinner')}</p>
         </DarkCard>
         <Card className="divide-y divide-line p-0">
           {end.ranking.map((r) => (
@@ -243,6 +245,7 @@ function Results({ game }: { game: LocalGame }) {
               <span className="w-6 text-center font-bold text-mute">{r.rank}</span>
               <Avatar name={nameOf(game, r.playerId)} size={36} />
               <span className="flex-1 font-semibold">{nameOf(game, r.playerId)}</span>
+              {r.status === 'eliminated' && <Badge tone="bad">{t('game.eliminatedIn', { n: r.eliminatedInRound ?? 0 })}</Badge>}
               <span className="text-xl font-bold tabular-nums">{r.score}</span>
             </div>
           ))}

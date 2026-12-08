@@ -19,7 +19,7 @@ describe('i18n', () => {
   });
   it('dynamic status keys and database error codes are translated', () => {
     for (const s of ['lobby', 'in_progress', 'finished', 'abandoned']) expect(fr).toHaveProperty(`game.status.${s}`);
-    const sql = readFileSync('supabase/migrations/0002_functions.sql', 'utf8');
+    const sql = readdirSync('supabase/migrations').map((f) => readFileSync(join('supabase/migrations', f), 'utf8')).join('\n');
     const codes = new Set([...sql.matchAll(/raise exception '([a-z_]+)'/g)].map((m) => m[1]));
     expect([...codes].filter((c) => !(`err.${c}` in fr))).toEqual([]);
   });

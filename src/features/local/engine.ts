@@ -1,26 +1,30 @@
 import {
-  allSubmitted, canRecordTrick, cardsForRound, currentScores, evaluateGameEnd, forbiddenValue, isScoringReady,
-  nextBidder as nextBidderOf, nextDealer, predictionOrder, scoreGame, tallyTricks, validateActuals,
+  PENALTY_SCORING, allSubmitted, canRecordTrick, cardsForRound, currentScores, evaluateElimination, forbiddenValue,
+  nextActiveDealer, nextBidder as nextBidderOf, predictionOrder, scoreGame, tallyTricks, validateActuals,
   validatePlayerCount, validatePrediction, validateSequence,
-  type Id, type RoundInput, type RoundSequenceConfig, type ScoringConfig, type Seat,
+  type EliminationState, type Id, type RoundInput, type RoundSequenceConfig, type Seat,
 } from '@/features/game';
 
 /**
  * Pass-and-play engine. Pure and synchronous: NO network, NO Supabase, NO React.
- * Every rule comes from `@/features/game` (the same functions the online game uses); this file only
- * orchestrates them the way the database functions do online (turn order, reveal, trick log, round completion).
+ * Every rule comes from `@/features/game` — the same penalty scoring and direct-elimination functions the online
+ * game's database mirrors; this file only orchestrates them (turn order, reveal, trick log, round completion).
  * The app never deals cards: the deck is physical, so the only private information is a player's prediction.
+ *
+ * Rules v2: penalty scoring (lower is better), a player reaching `targetScore` is eliminated for good and takes no part
+ * in later rounds, the game ends when `requiredWinners` or fewer players remain and the survivors win.
  */
-export const LOCAL_VERSION = 1;
+export const LOCAL_VERSION = 2;
 
 export type RoundStatus = 'predicting' | 'revealed' | 'playing' | 'completed';
 
 export interface LocalPlayer { id: Id; name: string }
 export interface LocalSettings {
+  /** Elimination threshold: a player whose cumulative penalty score reaches it is out. */
   targetScore: number;
+  /** Players who must survive: the game ends when this many (or fewer) remain. */
   requiredWinners: number;
   sequence: RoundSequenceConfig;
-  scoring: ScoringConfig;
   firstDealerId: Id;
 }
 export interface LocalRound {
@@ -50,7 +54,7 @@ export interface LocalGame {
 
 export type LocalErrorCode =
   | 'player_count_invalid' | 'name_required' | 'name_taken' | 'target_invalid' | 'required_invalid'
-  | 'sequence_invalid' | 'scoring_not_configured' | 'dealer_not_in_game'
+  | 'sequence_invalid' | 'dealer_not_in_game'
   | 'game_finished' | 'round_not_predicting' | 'round_not_revealed' | 'round_not_playing'
   | 'out_of_range' | 'already_submitted' | 'not_your_turn' | 'sum_equals_cards' | 'unknown_player'
   | 'wrong_recording_mode' | 'tricks_already_recorded' | 'too_many_tricks' | 'no_tricks' | 'tricks_incomplete'
@@ -63,13 +67,53 @@ export class LocalGameError extends Error {
 }
 const fail = (code: LocalErrorCode): never => { throw new LocalGameError(code); };
 
-// ───────────── queries ─────────────
+// ───────────── derived state (never stored): participants, scores, eliminations ─────────────
 
 export const playerIds = (g: LocalGame): Id[] => g.players.map((p) => p.id);
 export const seatsOf = (g: LocalGame): Seat[] => g.players.map((p, i) => ({ playerId: p.id, seatOrder: i }));
 export const currentRound = (g: LocalGame): LocalRound => g.rounds[g.rounds.length - 1];
 export const nameOf = (g: LocalGame, id: Id): string => g.players.find((p) => p.id === id)?.name ?? '?';
-export const predictionOrderOf = (g: LocalGame, r: LocalRound = currentRound(g)): Id[] => predictionOrder(seatsOf(g), r.dealerId);
+
+const eliminationConfig = (g: LocalGame) => ({ targetScore: g.settings.targetScore, requiredWinners: g.settings.requiredWinners });
+
+/**
+ * Replays the completed rounds in order: who took part in each round, the scores, and the elimination state.
+ * A player takes part in a round while not eliminated BEFORE it; eliminations are evaluated only once the whole
+ * round is scored. Reproducible from the recorded results alone.
+ */
+export function timeline(g: LocalGame): { scored: ReturnType<typeof scoreGame>; participants: Record<number, Id[]>; state: EliminationState } {
+  const ids = playerIds(g);
+  const inputs: RoundInput[] = [];
+  const participants: Record<number, Id[]> = {};
+  let eliminated: Record<Id, number> = {};
+  for (const r of g.rounds) {
+    participants[r.number] = ids.filter((id) => eliminated[id] === undefined || eliminated[id] >= r.number);
+    if (r.status !== 'completed') continue;
+    inputs.push({
+      roundId: `r${r.number}`,
+      roundNumber: r.number,
+      cardsPerPlayer: r.cards,
+      results: participants[r.number].map((id) => ({ playerId: id, predicted: r.predictions[id], actual: r.actuals![id] })),
+    });
+    eliminated = evaluateElimination(scoreGame(inputs, ids, PENALTY_SCORING), ids, eliminationConfig(g)).eliminatedInRound;
+  }
+  const scored = scoreGame(inputs, ids, PENALTY_SCORING);
+  return { scored, participants, state: evaluateElimination(scored, ids, eliminationConfig(g)) };
+}
+
+/** Players taking part in `r` (not eliminated before it), in seating order. */
+export const participantsOf = (g: LocalGame, r: LocalRound = currentRound(g)): Id[] => timeline(g).participants[r.number] ?? playerIds(g);
+
+export const predictionOrderOf = (g: LocalGame, r: LocalRound = currentRound(g)): Id[] => {
+  const inRound = new Set(participantsOf(g, r));
+  return predictionOrder(seatsOf(g).filter((s) => inRound.has(s.playerId)), r.dealerId);
+};
+
+/** Scores are always derived from the recorded results (never stored cumulatively). */
+export const scoredRounds = (g: LocalGame) => timeline(g).scored;
+export const scoresNow = (g: LocalGame): Record<Id, number> => currentScores(scoredRounds(g), playerIds(g));
+/** Elimination state, winners and ranking (lower score is better; see evaluateElimination). */
+export const standings = (g: LocalGame): EliminationState => timeline(g).state;
 
 /** The player who must announce now (dealer first, then clockwise), or null when not predicting. */
 export function nextBidder(g: LocalGame): Id | null {
@@ -83,22 +127,6 @@ export function forbiddenFor(g: LocalGame, playerId: Id): number | null {
   const r = currentRound(g);
   return forbiddenValue({ cardsPerPlayer: r.cards, order: predictionOrderOf(g, r), submitted: r.predictions }, playerId);
 }
-
-const completedInputs = (g: LocalGame): RoundInput[] =>
-  g.rounds
-    .filter((r) => r.status === 'completed')
-    .map((r) => ({
-      roundId: `r${r.number}`,
-      roundNumber: r.number,
-      cardsPerPlayer: r.cards,
-      results: g.players.map((p) => ({ playerId: p.id, predicted: r.predictions[p.id], actual: r.actuals![p.id] })),
-    }));
-
-/** Scores are always derived from the recorded results (never stored cumulatively). */
-export const scoredRounds = (g: LocalGame) => scoreGame(completedInputs(g), playerIds(g), g.settings.scoring);
-export const scoresNow = (g: LocalGame): Record<Id, number> => currentScores(scoredRounds(g), playerIds(g));
-export const standings = (g: LocalGame) =>
-  evaluateGameEnd(scoredRounds(g), playerIds(g), { targetScore: g.settings.targetScore, requiredWinners: g.settings.requiredWinners });
 
 // ───────────── privacy ─────────────
 
@@ -135,7 +163,6 @@ export interface NewLocalGameInput {
   targetScore: number;
   requiredWinners: number;
   sequence: RoundSequenceConfig;
-  scoring: ScoringConfig;
   firstDealerIndex: number;
 }
 
@@ -146,9 +173,8 @@ export function createLocalGame(input: NewLocalGameInput, id: string, nowIso: st
   if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) fail('name_taken');
   if (validateSequence(input.sequence) !== null) fail('sequence_invalid');
   if (!Number.isInteger(input.targetScore) || input.targetScore < 1) fail('target_invalid');
-  if (!Number.isInteger(input.requiredWinners) || input.requiredWinners < 1 || input.requiredWinners > names.length) fail('required_invalid');
-  // same gate as online: no real game before the host configured AND confirmed the scoring rules
-  if (!isScoringReady(input.scoring, input.sequence.minCards, input.sequence.maxCards)) fail('scoring_not_configured');
+  // required_winners = players who must SURVIVE: at least one player has to be eliminated for the game to end
+  if (!Number.isInteger(input.requiredWinners) || input.requiredWinners < 1 || input.requiredWinners >= names.length) fail('required_invalid');
   if (!Number.isInteger(input.firstDealerIndex) || input.firstDealerIndex < 0 || input.firstDealerIndex >= names.length) fail('dealer_not_in_game');
 
   const players: LocalPlayer[] = names.map((name, i) => ({ id: `p${i + 1}`, name }));
@@ -161,13 +187,7 @@ export function createLocalGame(input: NewLocalGameInput, id: string, nowIso: st
     finishedAt: null,
     status: 'in_progress',
     players,
-    settings: {
-      targetScore: input.targetScore,
-      requiredWinners: input.requiredWinners,
-      sequence: input.sequence,
-      scoring: input.scoring,
-      firstDealerId: dealerId,
-    },
+    settings: { targetScore: input.targetScore, requiredWinners: input.requiredWinners, sequence: input.sequence, firstDealerId: dealerId },
     rounds: [newRound(1, cardsForRound(1, input.sequence), dealerId)],
   };
 }
@@ -185,7 +205,7 @@ const active = (g: LocalGame): LocalRound => {
 export function submitPrediction(g: LocalGame, playerId: Id, value: number): LocalGame {
   const r = active(g);
   if (r.status !== 'predicting') fail('round_not_predicting');
-  const order = predictionOrderOf(g, r);
+  const order = predictionOrderOf(g, r); // eliminated players are not in it: they cannot announce
   const v = validatePrediction({ cardsPerPlayer: r.cards, order, submitted: r.predictions }, playerId, value);
   if (!v.ok) fail(v.error);
   const predictions = { ...r.predictions, [playerId]: value };
@@ -210,7 +230,7 @@ export function recordTrick(g: LocalGame, winnerId: Id): LocalGame {
   const r = active(g);
   if (r.status !== 'playing') fail('round_not_playing');
   if (r.recording !== 'live') fail('wrong_recording_mode');
-  if (!playerIds(g).includes(winnerId)) fail('unknown_player');
+  if (!participantsOf(g, r).includes(winnerId)) fail('unknown_player'); // an eliminated player cannot win a trick
   if (!canRecordTrick(r.tricks.length, r.cards)) fail('too_many_tricks');
   return replaceCurrent(g, { ...r, tricks: [...r.tricks, winnerId] });
 }
@@ -223,13 +243,14 @@ export function undoTrick(g: LocalGame): LocalGame {
 }
 
 /**
- * Completes the round (live: from the trick log; quick: from `quickActuals`), scores it with the shared engine and
- * either ends the game (shared end condition) or opens the next round (clockwise dealer, ping-pong card count).
+ * Completes the round (live: from the trick log; quick: from `quickActuals`), scores it with the shared penalty
+ * function, eliminates the players who reached the target (all at once, after the whole round is scored), and either
+ * ends the game or opens the next round with the remaining players only (the deal moves to the next ACTIVE player).
  */
 export function completeRound(g: LocalGame, nowIso: string, quickActuals?: Record<Id, number>): LocalGame {
   const r = active(g);
   if (r.status !== 'playing') fail('round_not_playing');
-  const ids = playerIds(g);
+  const ids = participantsOf(g, r);
   let actuals: Record<Id, number>;
   if (r.recording === 'live') {
     if (r.tricks.length !== r.cards) fail('tricks_incomplete');
@@ -240,7 +261,8 @@ export function completeRound(g: LocalGame, nowIso: string, quickActuals?: Recor
     if (check !== 'ok') fail(check);
   }
   const done: LocalGame = replaceCurrent(g, { ...r, actuals, status: 'completed' });
-  if (standings(done).finished) return { ...done, status: 'finished', finishedAt: nowIso };
-  const next = newRound(r.number + 1, cardsForRound(r.number + 1, g.settings.sequence), nextDealer(seatsOf(g), r.dealerId));
-  return { ...done, rounds: [...done.rounds, next] };
+  const state = standings(done);
+  if (state.finished) return { ...done, status: 'finished', finishedAt: nowIso };
+  const dealer = nextActiveDealer(seatsOf(g), r.dealerId, state.survivors)!; // survivors > required ≥ 1, never empty here
+  return { ...done, rounds: [...done.rounds, newRound(r.number + 1, cardsForRound(r.number + 1, g.settings.sequence), dealer)] };
 }

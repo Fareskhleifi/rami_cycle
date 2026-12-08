@@ -52,7 +52,7 @@ export function LocalHistoryDetail() {
               <span className="w-6 text-center font-bold text-mute">{r.rank}</span>
               <Avatar name={nameOf(game, r.playerId)} size={32} />
               <span className="flex-1 font-semibold">{nameOf(game, r.playerId)}</span>
-              {end.qualifiers.includes(r.playerId) && <Trophy className="size-4 text-gold" />}
+              {end.winners.includes(r.playerId) && <Trophy className="size-4 text-gold" />}
               <span className="text-lg font-bold tabular-nums">{r.score}</span>
             </div>
           ))}

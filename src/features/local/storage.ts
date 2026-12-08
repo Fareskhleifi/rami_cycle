@@ -1,14 +1,15 @@
 import { z } from 'zod';
-import { DEFAULT_SEQUENCE, UNCONFIGURED_SCORING, type RoundSequenceConfig, type ScoringConfig } from '@/features/game';
+import { DEFAULT_SEQUENCE, type RoundSequenceConfig } from '@/features/game';
 import { LOCAL_VERSION, type LocalGame } from './engine';
 
 /**
- * Local (pass-and-play) persistence. Everything lives in this browser only, under VERSIONED keys,
+ * Local (pass-and-play) persistence (storage format 2 = rules v2; older local data is quarantined, never reused).
+ * Everything lives in this browser only, under VERSIONED keys,
  * completely separate from the online app. Nothing here talks to the network.
  *  - current   : the unfinished game (resumed after a refresh)
  *  - history   : finished local games (never mixed with online history)
  *  - quarantine: the last unreadable/outdated payload, kept for inspection instead of being silently destroyed
- *  - defaults  : last scoring/target/sequence used, to pre-fill the next local game
+ *  - defaults  : last target/required winners/sequence used, to pre-fill the next local game
  */
 export const KEYS = {
   current: `rc.local.v${LOCAL_VERSION}.current`,
@@ -24,11 +25,6 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
-const scoringSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('unconfigured') }),
-  z.object({ mode: z.literal('formula'), confirmed: z.boolean(), exactPoints: z.number(), wrongPoints: z.number(), penaltyPerTrick: z.number() }),
-  z.object({ mode: z.literal('matrix'), confirmed: z.boolean(), matrix: z.record(z.string(), z.record(z.string(), z.number())) }),
-]);
 const sequenceSchema = z.object({
   minCards: z.number().int(), maxCards: z.number().int(),
   initialDirection: z.enum(['desc', 'asc']), mode: z.literal('pingpong'),
@@ -53,7 +49,7 @@ const gameSchema = z.object({
   players: z.array(z.object({ id: z.string().min(1), name: z.string().min(1) })).min(3).max(6),
   settings: z.object({
     targetScore: z.number().int().min(1), requiredWinners: z.number().int().min(1),
-    sequence: sequenceSchema, scoring: scoringSchema, firstDealerId: z.string(),
+    sequence: sequenceSchema, firstDealerId: z.string(),
   }),
   rounds: z.array(roundSchema).min(1),
 });
@@ -65,14 +61,16 @@ export function parseLocalGame(raw: unknown): LocalGame | null {
   const g = p.data as LocalGame;
   const ids = g.players.map((x) => x.id);
   if (new Set(ids).size !== ids.length || !ids.includes(g.settings.firstDealerId)) return null;
-  if (g.settings.requiredWinners > ids.length) return null;
+  if (g.settings.requiredWinners >= ids.length) return null; // winners = survivors: someone must be able to be eliminated
   for (const [i, r] of g.rounds.entries()) {
     if (r.number !== i + 1 || !ids.includes(r.dealerId)) return null;
     if (Object.keys(r.predictions).some((k) => !ids.includes(k)) || Object.values(r.predictions).some((v) => v > r.cards)) return null;
     if (r.tricks.some((t) => !ids.includes(t)) || r.tricks.length > r.cards) return null;
     const last = i === g.rounds.length - 1;
     if (r.status === 'completed') {
-      if (!r.actuals || ids.some((id) => r.predictions[id] === undefined || r.actuals![id] === undefined)) return null;
+      // only the players still in the game took part in this round
+      const took = Object.keys(r.predictions);
+      if (!r.actuals || took.length < 2 || Object.keys(r.actuals).length !== took.length || took.some((id) => r.actuals![id] === undefined)) return null;
       if (Object.values(r.actuals).reduce((a, b) => a + b, 0) !== r.cards) return null;
     } else if (!last) return null; // only the last round may be unfinished
   }
@@ -137,11 +135,11 @@ export function archiveFinished(s: StorageLike, g: LocalGame): boolean {
 
 // ───────────── convenience: last used settings ─────────────
 
-export interface LocalDefaults { targetScore: number; requiredWinners: number; sequence: RoundSequenceConfig; scoring: ScoringConfig }
+export interface LocalDefaults { targetScore: number; requiredWinners: number; sequence: RoundSequenceConfig }
 const defaultsSchema = z.object({
-  targetScore: z.number().int().min(1), requiredWinners: z.number().int().min(1), sequence: sequenceSchema, scoring: scoringSchema,
+  targetScore: z.number().int().min(1), requiredWinners: z.number().int().min(1), sequence: sequenceSchema,
 });
-export const FALLBACK_DEFAULTS: LocalDefaults = { targetScore: 10, requiredWinners: 2, sequence: DEFAULT_SEQUENCE, scoring: UNCONFIGURED_SCORING };
+export const FALLBACK_DEFAULTS: LocalDefaults = { targetScore: 10, requiredWinners: 2, sequence: DEFAULT_SEQUENCE };
 
 export function loadDefaults(s: StorageLike): LocalDefaults {
   const { value } = readJson(s, KEYS.defaults);

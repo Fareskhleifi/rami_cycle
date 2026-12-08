@@ -9,12 +9,11 @@ import { api } from '@/services/api';
 import type { DbGame, DbPlayer, DbRound } from '@/types/db';
 import { Avatar, Badge, Button, Card, Confirm, Sheet, Skeleton } from '@/components/ui/kit';
 import { ConnectionBadge, PageHeader } from '@/components/layout/AppShell';
-import { ScoringEditor, ScoringSummary } from '@/components/game/ScoringEditor';
 import { RoundDetail } from '@/components/game/RoundDetail';
 import {
-  canRecordTrick, cardsForRound, isScoringReady, nextDealer, pointsFor, tallyTricks, validateActuals,
+  canRecordTrick, cardsForRound, nextDealer, pointsFor, tallyTricks, validateActuals,
 } from '@/features/game';
-import { currentRound, orderFrom, seatsOf, sortedRounds } from '@/services/adapters';
+import { currentRound, isEliminated, isWinner, orderFrom, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
 import { cn, fmtDuration } from '@/lib/utils';
 
 export default function GamePage() {
@@ -42,10 +41,8 @@ function Lobby({ game, players, title }: { game: DbGame; players: DbPlayer[]; ti
   const { run, busy } = useAction();
   const nav = useNavigate();
   const members = useMembers(me?.group.id);
-  const [scoring, setScoring] = useState(game.scoring_config);
   const [abandon, setAbandon] = useState(false);
   const seq = game.sequence_config;
-  const ready = isScoringReady(game.scoring_config, seq.minCards, seq.maxCards);
   const mine = game.game_players.find((p) => p.player_id === me?.player.id);
   const link = `${location.origin}/g/${game.code}`;
   const seats = [...game.game_players].sort((a, b) => a.seat_order - b.seat_order);
@@ -82,21 +79,15 @@ function Lobby({ game, players, title }: { game: DbGame; players: DbPlayer[]; ti
           </Button>
         )}
 
-        <Card className="space-y-2">
-          <div className="flex items-center justify-between"><h2 className="font-bold">{t('settings.scoring')}</h2><ScoringSummary cfg={game.scoring_config} /></div>
-          {isHost && (
-            <>
-              <ScoringEditor value={scoring} onChange={setScoring} minCards={seq.minCards} maxCards={seq.maxCards} />
-              <Button block variant="outline" loading={busy} disabled={!online} onClick={() => run(() => api.updateGameScoring(game.id, scoring), t('common.saved'))}>{t('common.save')}</Button>
-            </>
-          )}
+        <Card className="space-y-1 text-sm">
+          <h2 className="font-bold">{t('rules.title')}</h2>
+          <p className="text-mute">{t('rules.summary', { target: game.target_score, winners: game.required_winners })}</p>
         </Card>
 
         {isHost ? (
           <div className="space-y-2">
-            {!ready && <p className="text-sm text-bad">{t('newgame.scoringNeeded')}</p>}
             {game.mode === 'multi' && game.game_players.some((p) => !p.ready) && <p className="text-sm text-mute">{t('lobby.notAllReady')}</p>}
-            <Button block size="lg" loading={busy} disabled={!ready || !online} onClick={() => run(() => api.startGame(game.id, cardsForRound(1, seq)))}>{t('lobby.start')}</Button>
+            <Button block size="lg" loading={busy} disabled={!online} onClick={() => run(() => api.startGame(game.id, cardsForRound(1, seq)))}>{t('lobby.start')}</Button>
             <Button block variant="ghost" onClick={() => setAbandon(true)}>{t('game.abandon')}</Button>
           </div>
         ) : <p className="text-center text-sm text-mute">{t('lobby.hostStarts')}</p>}
@@ -129,14 +120,16 @@ function Live({ game, players, title }: { game: DbGame; players: DbPlayer[]; tit
         </div>
 
         <Card className="divide-y divide-line p-0">
-          {[...seats].sort((a, b) => b.final_score - a.final_score).map((s) => {
+          {[...seats].sort(scoreSorter(game)).map((s) => {
             const p = nm(players, s.player_id);
+            const out = isEliminated(s);
             return (
-              <div key={s.id} className="flex items-center gap-3 p-3">
+              <div key={s.id} className={cn('flex items-center gap-3 p-3', out && 'opacity-50')}>
                 <Avatar name={p?.display_name ?? '?'} avatar={p?.avatar} size={36} />
                 <span className="flex-1 font-semibold">{p?.display_name}
                   {s.player_id === round.dealer_player_id && <span className="ms-1 text-xs text-gold">●</span>}</span>
-                {round.status === 'predicting' && (submitted.includes(s.player_id) ? <Lock className="size-4 text-ok" aria-label={t('game.submitted')} /> : <span className="text-xs text-mute">…</span>)}
+                {out && <Badge tone="bad">{t('game.eliminatedIn', { n: s.eliminated_round ?? 0 })}</Badge>}
+                {!out && round.status === 'predicting' && (submitted.includes(s.player_id) ? <Lock className="size-4 text-ok" aria-label={t('game.submitted')} /> : <span className="text-xs text-mute">…</span>)}
                 <span className="w-10 text-end text-xl font-bold tabular-nums">{s.final_score}</span>
               </div>
             );
@@ -184,7 +177,7 @@ function PredictionPanel({ game, round, players }: { game: DbGame; round: DbRoun
   const members = useMembers(me?.group.id);
   const [armed, setArmed] = useState(false); // single-device privacy screen
   const [dealerSheet, setDealerSheet] = useState(false);
-  const order = orderFrom(game, round.dealer_player_id);
+  const order = orderFrom(game, round);
   const subs = round.prediction_submissions.map((s) => s.player_id);
   const next = order.find((id) => !subs.includes(id)) ?? null;
   const myId = me?.player.id;
@@ -270,7 +263,7 @@ function RevealPanel({ game, round, players }: { game: DbGame; round: DbRound; p
   const { t } = useI18n();
   const { isHost, online } = useApp();
   const { run, busy } = useAction();
-  const order = orderFrom(game, round.dealer_player_id);
+  const order = orderFrom(game, round);
   const total = round.predictions.reduce((s, p) => s + p.predicted_tricks, 0);
   return (
     <section className="space-y-3">
@@ -296,17 +289,18 @@ function PlayPanel({ game, round, players }: { game: DbGame; round: DbRound; pla
   const { isHost, online } = useApp();
   const { run, busy } = useAction();
   const [quick, setQuick] = useState<Record<string, number>>({});
-  const ids = game.game_players.map((g) => g.player_id);
+  const ids = orderFrom(game, round); // only the players still in the game
   const tricks = [...round.tricks].sort((a, b) => a.trick_number - b.trick_number);
   const tally = tallyTricks(tricks.map((x) => x.winner_player_id), ids);
   const live = round.recording_mode === 'live';
   const actuals = live ? tally : Object.fromEntries(ids.map((id) => [id, quick[id] ?? 0]));
   const complete = live ? tricks.length === round.cards_per_player : validateActuals(actuals, round.cards_per_player) === 'ok';
   const pred = (id: string) => round.predictions.find((p) => p.player_id === id)?.predicted_tricks ?? 0;
-  const order = orderFrom(game, round.dealer_player_id);
+  const order = orderFrom(game, round);
 
   const finish = () => run(async () => {
-    const results = ids.map((id) => ({ player_id: id, actual: actuals[id], points: pointsFor(game.scoring_config, round.cards_per_player, pred(id), actuals[id]) }));
+    // rules v2: the DATABASE computes the points from the stored prediction and actual tricks; the client sends none
+    const results = ids.map((id) => ({ player_id: id, actual: actuals[id], ...(rulesOf(game) === 1 ? { points: pointsFor(game.scoring_config, round.cards_per_player, pred(id), actuals[id]) } : {}) }));
     return api.completeRound(round.id, results, cardsForRound(round.round_number + 1, game.sequence_config), nextDealer(seatsOf(game), round.dealer_player_id));
   }, t('round.completed'));
 
@@ -375,7 +369,7 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
     const order = [...game.game_players].sort((a, b) => a.seat_order - b.seat_order).map((p) => p.player_id);
     const dealer = nextDealer(seatsOf(game), game.first_dealer_player_id ?? order[0]);
     const r = await run(() => api.createGame({
-      groupId: game.group_id, name: game.name ?? '', playerIds: order, dealer, target: game.target_score, required: game.required_winners,
+      groupId: game.group_id, name: game.name ?? '', playerIds: order, dealer, target: game.target_score, required: Math.min(game.required_winners, order.length - 1),
       scoring: game.scoring_config, sequence: game.sequence_config, mode: game.mode, dealerRotation: game.dealer_rotation,
     }));
     if (r) nav(`/game/${r.game_id}`, { replace: true });
@@ -387,7 +381,7 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
         <Card className="space-y-3 bg-emerald-950 text-center text-white">
           <Trophy className="mx-auto size-9 text-gold" />
           <p className="text-xs uppercase tracking-wide text-gold">{t('results.winners')}</p>
-          <p className="text-xl font-bold">{ranking.filter((r) => r.final_score >= game.target_score).map((r) => nm(players, r.player_id)?.display_name).join(' · ')}</p>
+          <p className="text-xl font-bold">{ranking.filter((r) => isWinner(game, r)).map((r) => nm(players, r.player_id)?.display_name).join(' · ') || t('results.noWinner')}</p>
         </Card>
         <Card className="divide-y divide-line p-0">
           {ranking.map((r) => (
@@ -395,7 +389,8 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
               <span className="w-6 text-center font-bold text-mute">{r.finish_rank}</span>
               <Avatar name={nm(players, r.player_id)?.display_name ?? '?'} avatar={nm(players, r.player_id)?.avatar} size={36} />
               <span className="flex-1 font-semibold">{nm(players, r.player_id)?.display_name}</span>
-              {r.final_score >= game.target_score && r.reached_target_round !== null && <Badge tone="gold">{t('round.title', { n: r.reached_target_round })}</Badge>}
+              {rulesOf(game) === 2 && isEliminated(r) && <Badge tone="bad">{t('game.eliminatedIn', { n: r.eliminated_round ?? 0 })}</Badge>}
+              {rulesOf(game) === 1 && isWinner(game, r) && r.reached_target_round !== null && <Badge tone="gold">{t('round.title', { n: r.reached_target_round })}</Badge>}
               <span className="text-xl font-bold tabular-nums">{r.final_score}</span>
             </div>
           ))}

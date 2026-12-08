@@ -3,8 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { Button, Card, Field, Input } from '@/components/ui/kit';
-import { ScoringEditor, ScoringSummary } from '@/components/game/ScoringEditor';
-import { MAX_PLAYERS, MIN_PLAYERS, isScoringReady, sequencePreview, type RoundSequenceConfig, type ScoringConfig } from '@/features/game';
+import { MAX_PLAYERS, MIN_PLAYERS, sequencePreview, type RoundSequenceConfig } from '@/features/game';
 import { LocalGameError, createLocalGame, type LocalErrorCode } from '@/features/local/engine';
 import { FALLBACK_DEFAULTS, loadCurrent, loadDefaults, saveDefaults } from '@/features/local/storage';
 import { LocalHeader, errText } from './parts';
@@ -25,7 +24,6 @@ export default function LocalNew() {
   const [target, setTarget] = useState(defaults.targetScore);
   const [required, setRequired] = useState(defaults.requiredWinners);
   const [seq, setSeq] = useState<RoundSequenceConfig>(defaults.sequence ?? FALLBACK_DEFAULTS.sequence);
-  const [scoring, setScoring] = useState<ScoringConfig>(defaults.scoring);
   const [error, setError] = useState<LocalErrorCode | null>(null);
 
   const num = (set: (n: number) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(parseInt(e.target.value || '0', 10) || 0);
@@ -34,7 +32,6 @@ export default function LocalNew() {
   const remove = (i: number) => { setPlayers((p) => p.filter((_, k) => k !== i)); setDealer((d) => (d === i ? 0 : d > i ? d - 1 : d)); };
   const preview = (() => { try { return sequencePreview(10, seq).join(' → '); } catch { return '—'; } })();
   const filled = players.map((p) => p.trim()).filter(Boolean);
-  const ready = isScoringReady(scoring, seq.minCards, seq.maxCards);
 
   const submit = () => {
     try {
@@ -42,10 +39,10 @@ export default function LocalNew() {
       const dealerName = names[dealer];
       const kept = names.filter(Boolean);
       const g = createLocalGame(
-        { name, playerNames: kept, targetScore: target, requiredWinners: required, sequence: seq, scoring, firstDealerIndex: Math.max(0, kept.indexOf(dealerName)) },
+        { name, playerNames: kept, targetScore: target, requiredWinners: required, sequence: seq, firstDealerIndex: Math.max(0, kept.indexOf(dealerName)) },
         newId(), nowIso(),
       );
-      saveDefaults(localStorageHandle, { targetScore: target, requiredWinners: required, sequence: seq, scoring });
+      saveDefaults(localStorageHandle, { targetScore: target, requiredWinners: required, sequence: seq });
       start(g);
       nav('/local/game', { replace: true });
     } catch (e) {
@@ -97,17 +94,16 @@ export default function LocalNew() {
           <p className="col-span-2 text-xs text-mute">{t('settings.sequence.preview')}: {preview} …</p>
         </section>
 
-        <section className="space-y-2">
-          <h2 className="font-bold">{t('settings.scoring')}</h2>
-          <ScoringEditor value={scoring} onChange={setScoring} minCards={seq.minCards} maxCards={Math.min(seq.maxCards, 13)} />
-        </section>
+        <Card className="space-y-1 text-sm">
+          <h2 className="font-bold">{t('rules.title')}</h2>
+          <p className="text-mute">{t('rules.summary', { target, winners: required })}</p>
+        </Card>
 
         <Card className="space-y-1 text-sm">
           <h2 className="font-bold">{t('newgame.summary')}</h2>
           <p>{t('local.summary', { n: filled.length, target, required })}</p>
           <p>{t('newgame.dealer')}: {players[dealer]?.trim() || '—'}</p>
-          <p><ScoringSummary cfg={scoring} /></p>
-          {!ready && <p className="text-bad">{t('newgame.scoringNeeded')}</p>}
+          {required >= filled.length && filled.length > 0 && <p className="text-bad">{t('local.err.required_invalid')}</p>}
           <p className="text-xs text-mute">{t('local.noServer')}</p>
         </Card>
         {error && <p role="alert" className="text-sm text-bad">{errText(t, error)}</p>}
