@@ -53,6 +53,8 @@ export default function Home() {
           </div>
         )}
 
+        <a href="/local" className="block text-center text-sm font-semibold text-emerald-900 underline">{t('local.enter')}</a>
+
         <section className="grid grid-cols-3 gap-3 text-center">
           {[[mine.gamesPlayed, t('stats.gamesPlayed')], [mine.gamesWon, t('stats.gamesWon')], [`${Math.round(mine.predictionAccuracy * 100)}%`, t('stats.accuracy')]].map(([v, l]) => (
             <Card key={String(l)} className="p-3"><p className="text-2xl font-bold">{v}</p><p className="text-xs text-mute">{l}</p></Card>

@@ -40,6 +40,7 @@ export default function Onboarding() {
           </button>
         ))}
       </div>
+      <a href="/local" className="mb-4 block rounded-xl border border-line bg-[var(--color-surface)] p-3 text-center text-sm font-semibold text-emerald-900">{t('local.enter')}</a>
       {tab === 'create' ? <CreateGroup /> : <JoinGroup key={tab} restore={tab === 'restore'} initialCode={params.get('code') ?? ''} />}
     </div>
   );

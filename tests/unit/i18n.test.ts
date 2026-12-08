@@ -23,6 +23,13 @@ describe('i18n', () => {
     const codes = new Set([...sql.matchAll(/raise exception '([a-z_]+)'/g)].map((m) => m[1]));
     expect([...codes].filter((c) => !(`err.${c}` in fr))).toEqual([]);
   });
+  it('every local (pass-and-play) error code has a French message', () => {
+    const src = readFileSync('src/features/local/engine.ts', 'utf8');
+    const union = src.slice(src.indexOf('export type LocalErrorCode'), src.indexOf('export class LocalGameError'));
+    const codes = [...union.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+    expect(codes.length).toBeGreaterThan(20);
+    expect(codes.filter((c) => !(`local.err.${c}` in fr))).toEqual([]);
+  });
   it('arabic keys all exist in French', () => {
     expect(Object.keys(ar).filter((k) => !(k in fr))).toEqual([]);
   });

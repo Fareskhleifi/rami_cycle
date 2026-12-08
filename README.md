@@ -69,6 +69,13 @@ npm run test:e2e         # Playwright, iPhone viewport — needs a real Supabase
 The DB integration tests run the real migrations and exercise RLS, hidden predictions, turn order, the last-bidder rule,
 host-only actions, correction + audit, and game completion.
 
+## Local pass-and-play mode
+Open `/local` (link on the home / onboarding screens): several players share ONE device. No invitation code, no Supabase session, no network.
+- Rules and scoring are the same shared engine as online (`src/features/game`); `src/features/local` only orchestrates them like the database functions do online. The app never deals cards (the deck is physical), so the only private information is a player's prediction.
+- **Privacy:** before each announcement a hand-off screen ("Passez le téléphone à X — Je suis X") names the next player and nothing else; the selector is re-created for each player, predictions stay hidden until the last one is in, and after a page refresh nobody holds the phone (hand-off again).
+- **Storage:** this browser only, versioned keys `rc.local.v1.current|history|quarantine|defaults`; unreadable or outdated data is moved to quarantine instead of crashing. Local history is separate from online history.
+- The online app is a lazy chunk (`src/OnlineApp.tsx`): visiting `/local` never loads the Supabase client.
+
 ## Environments (staging vs production)
 Use two separate Supabase projects: **production** (real group) and **staging** (everything else: previews, E2E).
 - Vercel: set `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` twice — values of the production project scoped to
