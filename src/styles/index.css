@@ -1,0 +1,62 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-emerald-950: #123b32;
+  --color-emerald-900: #1d5546;
+  --color-ivory: #f7f5ef;
+  --color-gold: #d8b66a;
+  --color-ink: #17221f;
+  --color-mute: #77817c;
+  --color-ok: #28865b;
+  --color-bad: #c95252;
+  --color-line: #e6e2d6;
+  --radius-card: 1rem;
+  --shadow-soft: 0 1px 2px rgb(18 59 50 / 0.06), 0 4px 14px rgb(18 59 50 / 0.06);
+}
+
+/* Dark theme: tokens are swapped, components keep using the same names. */
+:root[data-theme='dark'] {
+  --color-ivory: #0e1a17;
+  --color-ink: #f2efe6;
+  --color-mute: #9aa6a0;
+  --color-line: #25362f;
+  --color-surface: #16251f;
+}
+:root {
+  --color-surface: #ffffff;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+body {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.surface {
+  background: var(--color-surface);
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--color-line) 25%, transparent 50%, var(--color-line) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}

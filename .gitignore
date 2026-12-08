@@ -1,0 +1,32 @@
+# dependencies and build output
+node_modules/
+dist/
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+# local environment files (real credentials) — only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# end-to-end tests: saved browser sessions and generated artifacts
+.e2e-auth/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Supabase CLI local state (linked project metadata)
+supabase/.temp/
+supabase/.branches/
+
+# local tool settings
+.claude/settings.local.json
+
+# logs and OS/editor files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
