@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forbiddenValue, penaltyDelta, validatePrediction } from '@/features/game';
+import { availablePredictions, forbiddenValue, penaltyDelta, validatePrediction } from '@/features/game';
 import { isOneCard, outcomeText, predictionText } from '@/components/game/PredictionChoice';
 
 const t = (k: string) => ({ 'pred.win': 'Je gagne', 'pred.lose': 'Je perds', 'round.won': 'Gagne', 'round.lost': 'Perd' } as Record<string, string>)[k] ?? k;
@@ -30,27 +30,25 @@ describe('one-card round — the four outcomes (win = 1, lose = 0)', () => {
   });
 });
 
-describe('one-card round — last announcer rule (sum of "Je gagne" must not equal the one card)', () => {
+describe('one-card round — the last announcer is FREE (rule applies only from 2 cards up)', () => {
   const order = ['A', 'B', 'C', 'D'];
-  const ctx = (submitted: Record<string, number>) => ({ cardsPerPlayer: 1, order, submitted });
+  const ctx = (cards: number, submitted: Record<string, number>) => ({ cardsPerPlayer: cards, order, submitted });
 
-  it('nobody said "Je gagne" → the last announcer must say "Je perds"', () => {
-    const c = ctx({ A: 0, B: 0, C: 0 });
-    expect(forbiddenValue(c, 'D')).toBe(1); // "Je gagne" is forbidden
-    expect(validatePrediction(c, 'D', 1)).toEqual({ ok: false, error: 'sum_equals_cards' });
-    expect(validatePrediction(c, 'D', 0)).toEqual({ ok: true });
+  it('one card: nothing is forbidden, whatever the others said — both answers are accepted', () => {
+    for (const others of [{ A: 0, B: 0, C: 0 }, { A: 1, B: 0, C: 0 }, { A: 1, B: 1, C: 0 }, { A: 1, B: 1, C: 1 }]) {
+      expect(forbiddenValue(ctx(1, others), 'D')).toBeNull();
+      expect(validatePrediction(ctx(1, others), 'D', 0)).toEqual({ ok: true });
+      expect(validatePrediction(ctx(1, others), 'D', 1)).toEqual({ ok: true });
+      expect(availablePredictions(ctx(1, others), 'D').every((p) => p.allowed)).toBe(true);
+    }
   });
-  it('exactly one said "Je gagne" → the last announcer must say "Je gagne"', () => {
-    const c = ctx({ A: 1, B: 0, C: 0 });
-    expect(forbiddenValue(c, 'D')).toBe(0); // "Je perds" is forbidden
-    expect(validatePrediction(c, 'D', 0)).toEqual({ ok: false, error: 'sum_equals_cards' });
-    expect(validatePrediction(c, 'D', 1)).toEqual({ ok: true });
-  });
-  it('two or more said "Je gagne" → the last announcer chooses freely', () => {
-    for (const wins of [{ A: 1, B: 1, C: 0 }, { A: 1, B: 1, C: 1 }]) {
-      expect(forbiddenValue(ctx(wins), 'D')).toBeNull();
-      expect(validatePrediction(ctx(wins), 'D', 0)).toEqual({ ok: true });
-      expect(validatePrediction(ctx(wins), 'D', 1)).toEqual({ ok: true });
+
+  it('rounds of 2, 3, 4 and 5 cards: the last announcer still cannot make the total equal the number of cards', () => {
+    for (const cards of [2, 3, 4, 5]) {
+      const others = { A: 1, B: 0, C: cards - 1 }; // sum = cards → forbidden for D is 0
+      expect(forbiddenValue(ctx(cards, others), 'D')).toBe(0);
+      expect(validatePrediction(ctx(cards, others), 'D', 0)).toEqual({ ok: false, error: 'sum_equals_cards' });
+      expect(validatePrediction(ctx(cards, others), 'D', 1)).toEqual({ ok: true });
     }
   });
 });

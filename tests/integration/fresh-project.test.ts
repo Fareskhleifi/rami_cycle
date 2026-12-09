@@ -29,7 +29,7 @@ beforeAll(async () => {
 const q = async <T = Record<string, unknown>>(sql: string) => (await db.query<T>(sql)).rows;
 
 it('has the expected migration files, in order, with no extensions or destructive statements', () => {
-  expect(readdirSync(dir).sort()).toEqual(['0001_schema_rls.sql', '0002_functions.sql', '0003_winners_at_end.sql', '0004_penalty_elimination_rules.sql', '0005_lifecycle.sql']);
+  expect(readdirSync(dir).sort()).toEqual(['0001_schema_rls.sql', '0002_functions.sql', '0003_winners_at_end.sql', '0004_penalty_elimination_rules.sql', '0005_lifecycle.sql', '0006_one_card_last_announcer_free.sql']);
   for (const f of readdirSync(dir)) {
     const sql = readFileSync(join(dir, f), 'utf8');
     expect(sql).not.toMatch(/create extension|drop (table|schema)|truncate|alter (database|system)/i);
