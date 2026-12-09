@@ -19,11 +19,13 @@ export default function History() {
   const [player, setPlayer] = useState('');
   const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
 
   const list = useMemo(() => (games.data ?? []).filter((g) =>
     (!player || g.game_players.some((p) => p.player_id === player)) &&
+    (showArchived ? !!g.archived_at : !g.archived_at) &&
     (!status || g.status === status) &&
-    (!from || g.created_at >= from)), [games.data, player, status, from]);
+    (!from || g.created_at >= from)), [games.data, player, status, from, showArchived]);
   const name = (id: string) => players.data?.find((p) => p.id === id)?.display_name ?? '?';
   const sel = 'surface min-h-11 rounded-xl border border-line px-2 text-sm';
 
@@ -41,6 +43,7 @@ export default function History() {
             {['finished', 'in_progress', 'lobby', 'abandoned'].map((s) => <option key={s} value={s}>{t(`game.status.${s}` as never)}</option>)}
           </select>
           <input aria-label={t('history.since')} type="date" className={sel} value={from} onChange={(e) => setFrom(e.target.value)} />
+          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />{t('history.archived')}</label>
         </div>
         {games.isError && !games.data ? <QueryErrorState error={games.error} onRetry={() => games.refetch()} /> : games.isLoading ? <Skeleton className="h-40" /> : list.length === 0 ? <Card><Empty title={t('history.empty')} /></Card> : list.map((g) => (
           <Link key={g.id} to={`/history/${g.id}`}>

@@ -194,4 +194,13 @@ export const fr = {
   'newgame.mode.single.desc': 'Vraies cartes, un seul téléphone partagé (partie sauvegardée en ligne).',
   'newgame.mode.virtual': 'Cartes virtuelles (bientôt)',
   'newgame.mode.virtual.desc': 'Cartes numériques, joueurs à distance. Pas encore disponible.',
+  'game.cancelled': 'Cette partie a été annulée avant de commencer.',
+  'leave.button': 'Quitter la partie',
+  'leave.confirm': 'Quitter',
+  'leave.body.lobby': 'Vous serez retiré de la partie. Les places seront réorganisées.',
+  'leave.body.live': 'Vous restez dans la manche en cours puis ne jouez plus. Votre score est figé et ne peut pas être annulé.',
+  'archive.button': 'Archiver', 'archive.restore': 'Désarchiver',
+  'archive.done': 'Partie archivée (masquée des listes, rien n’est supprimé).', 'archive.restored': 'Partie désarchivée.',
+  'history.archived': 'Archivées',
+  'lobby.edit': 'Modifier la partie', 'lobby.edit.saved': 'Partie mise à jour.', 'lobby.remove': 'Retirer {name}',
 } as const;

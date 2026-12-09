@@ -23,7 +23,7 @@ export default function Home() {
 
   if (!me) return null;
   const active = games.data?.find((g) => g.status === 'lobby' || g.status === 'in_progress');
-  const finished = (games.data ?? []).filter((g) => g.status === 'finished');
+  const finished = (games.data ?? []).filter((g) => g.status === 'finished' && !g.archived_at);
   const mine = computePlayerStats(me.player.id, (games.data ?? []).map(toHistory));
   const nameOf = (id: string) => players.data?.find((p) => p.id === id)?.display_name ?? '?';
 

@@ -17,6 +17,7 @@ import {
 import { currentRound, eliminationOf, isEliminated, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
 import { cn, fmtDuration } from '@/lib/utils';
 import { PredictionChoice, predictionText } from '@/components/game/PredictionChoice';
+import { ArchiveButton, LeaveButton, LobbyEditor, RemoveSeatButton } from '@/components/game/LifecycleActions';
 
 export default function GamePage() {
   const { id } = useParams();
@@ -32,8 +33,8 @@ export default function GamePage() {
   const title = g.name ?? t('game.untitled');
   if (g.status === 'lobby') return <Lobby game={g} players={players.data} title={title} />;
   if (g.status === 'finished') return <Results game={g} players={players.data} title={title} />;
-  if (g.status === 'abandoned')
-    return (<><PageHeader title={title} back="/" /><p className="p-8 text-center text-mute">{t('game.abandoned')}</p></>);
+  if (g.status === 'abandoned' || g.status === 'cancelled')
+    return (<><PageHeader title={title} back="/" /><div className="space-y-4 p-6 text-center"><p className="text-mute">{t(g.status === 'cancelled' ? 'game.cancelled' : 'game.abandoned')}</p><ArchiveButton game={g} /></div></>);
   return <Live game={g} players={players.data} title={title} />;
 }
 
@@ -72,6 +73,7 @@ function Lobby({ game, players, title }: { game: DbGame; players: DbPlayer[]; ti
                 <Avatar name={p?.display_name ?? '?'} avatar={p?.avatar} />
                 <span className="flex-1 font-semibold">{p?.display_name}{s.player_id === game.first_dealer_player_id && <Badge tone="gold"> {t('game.dealer')}</Badge>}</span>
                 {game.mode === 'multi' && !hasDevice && <Badge>{t('group.noDevice')}</Badge>}
+                {isHost && p && <RemoveSeatButton game={game} player={p} />}
                 <Badge tone={s.ready ? 'ok' : 'neutral'}>{s.ready ? t('lobby.ready') : t('lobby.waiting')}</Badge>
               </Card>
             );
@@ -92,10 +94,11 @@ function Lobby({ game, players, title }: { game: DbGame; players: DbPlayer[]; ti
         {isHost ? (
           <div className="space-y-2">
             {game.mode === 'multi' && game.game_players.some((p) => !p.ready) && <p className="text-sm text-mute">{t('lobby.notAllReady')}</p>}
-            <Button block size="lg" loading={busy} disabled={!online} onClick={() => run(() => api.startGame(game.id, cardsForRound(1, seq)))}>{t('lobby.start')}</Button>
+            <LobbyEditor game={game} />
+            <Button block size="lg" loading={busy} disabled={!online || game.game_players.length < 3} onClick={() => run(() => api.startGame(game.id, cardsForRound(1, seq)))}>{t('lobby.start')}</Button>
             <Button block variant="ghost" onClick={() => setAbandon(true)}>{t('game.abandon')}</Button>
           </div>
-        ) : <p className="text-center text-sm text-mute">{t('lobby.hostStarts')}</p>}
+        ) : <><p className="text-center text-sm text-mute">{t('lobby.hostStarts')}</p><LeaveButton game={game} /></>}
       </div>
       <Confirm open={abandon} danger title={t('game.abandon')} body={t('game.abandon.body')} confirmLabel={t('game.abandon')} cancelLabel={t('common.cancel')}
         onConfirm={async () => { await run(() => api.abandonGame(game.id)); nav('/'); }} onClose={() => setAbandon(false)} />
@@ -148,6 +151,7 @@ function Live({ game, players, title }: { game: DbGame; players: DbPlayer[]; tit
         {!out && round.status === 'playing' && <PlayPanel game={game} round={round} players={players} />}
 
         {last && <RoundDetail game={game} round={last} players={players} canCorrect={isHost} showAck />}
+        <LeaveButton game={game} />
       </div>
     </>
   );
@@ -338,7 +342,7 @@ function PlayPanel({ game, round, players }: { game: DbGame; round: DbRound; pla
           if (live)
             return (
               <button key={id} disabled={busy || !online || !canRecordTrick(tricks.length, round.cards_per_player)}
-                onClick={() => run(() => api.recordTrick(round.id, id))}
+                onClick={() => run(() => api.recordTrick(round.id, id, tricks.length))}
                 className="surface flex min-h-16 items-center gap-2 rounded-xl border border-line p-2 active:scale-[0.97] disabled:opacity-50">{btn}</button>
             );
           return (
@@ -360,7 +364,7 @@ function PlayPanel({ game, round, players }: { game: DbGame; round: DbRound; pla
 
       {isHost && (
         <div className="space-y-2">
-          {live && <Button block variant="outline" disabled={tricks.length === 0 || busy || !online} onClick={() => run(() => api.undoTrick(round.id))}><Undo2 className="size-4" />{t('trick.undo')}</Button>}
+          {live && <Button block variant="outline" disabled={tricks.length === 0 || busy || !online} onClick={() => run(() => api.undoTrick(round.id, tricks.length))}><Undo2 className="size-4" />{t('trick.undo')}</Button>}
           <Button block size="lg" loading={busy} disabled={!complete || !online} onClick={finish}><Trophy className="size-5" />{t('round.finish')}</Button>
           {tricks.length === 0 && <Button block variant="ghost" disabled={!online} onClick={() => run(() => api.setRecordingMode(round.id, live ? 'quick' : 'live'))}>{live ? t('trick.switchQuick') : t('trick.switchLive')}</Button>}
         </div>
@@ -416,6 +420,7 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
         <div className="space-y-2">
           <Link to={`/history/${game.id}`}><Button block variant="outline">{t('results.history')}</Button></Link>
           {isHost && <Button block loading={busy} disabled={!online} onClick={rematch}>{t('results.rematch')}</Button>}
+          <ArchiveButton game={game} />
           <Link to="/"><Button block variant="ghost">{t('results.home')}</Button></Link>
         </div>
       </div>
