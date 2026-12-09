@@ -19,8 +19,9 @@ export function nextBidder(order: Id[], submittedIds: Id[]): Id | null {
   return order.find((p) => !submittedIds.includes(p)) ?? null;
 }
 
-/** The value the last bidder may NOT announce (sum of all = cards), or null when it does not apply. */
+/** The value the last bidder may NOT announce (sum of all = cards), or null when it does not apply (always null in a one-card round). */
 export function forbiddenValue(ctx: PredictionContext, playerId: Id): number | null {
+  if (ctx.cardsPerPlayer <= 1) return null; // one-card round (Je gagne / Je perds): the last announcer is FREE, the rule applies from 2 cards up
   const others = ctx.order.filter((p) => p !== playerId);
   if (others.some((p) => ctx.submitted[p] === undefined)) return null;
   const sum = others.reduce((s, p) => s + ctx.submitted[p], 0);

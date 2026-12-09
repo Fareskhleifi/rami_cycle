@@ -111,3 +111,36 @@ test('full offline game to the end: elimination, winner, and a Match Story from 
   await expect(page.getByTestId('story')).toContainText('Victoire : Chloé');
   await expect(page.getByTestId('story')).toContainText('Première élimination : Alice, à la manche 2');
 });
+
+test('one-card round: the LAST announcer is free (both answers enabled whatever the others said)', async ({ page }) => {
+  await startOneCardGame(page);
+  for (let i = 0; i < 2; i++) { // the first two announce "Je perds"
+    await page.getByTestId('handoff').getByRole('button').click();
+    await page.getByTestId('entry').getByRole('button', { name: 'Je perds', exact: true }).click();
+    await page.getByRole('button', { name: 'Valider et passer la main' }).click();
+  }
+  await page.getByTestId('handoff').getByRole('button').click();
+  const entry = page.getByTestId('entry');
+  await expect(entry.getByRole('button', { name: 'Je gagne', exact: true })).toBeEnabled(); // used to be forbidden (total would equal the card)
+  await expect(entry.getByRole('button', { name: 'Je perds', exact: true })).toBeEnabled();
+  await expect(entry.getByText(/ne pouvez pas annoncer/)).toHaveCount(0);
+  await entry.getByRole('button', { name: 'Je gagne', exact: true }).click();
+  await page.getByRole('button', { name: 'Valider et passer la main' }).click();
+  await expect(page.getByText('Prédictions révélées')).toBeVisible();
+});
+
+test('a 3+ card round still forbids the total for the last announcer (local)', async ({ page }) => {
+  await page.goto('/local/new');
+  for (let i = 0; i < NAMES.length; i++) await page.getByLabel(`Joueur ${i + 1}`, { exact: true }).fill(NAMES[i]);
+  await page.getByLabel('Cartes min.').fill('3');
+  await page.getByLabel('Cartes max.').fill('3');
+  await page.getByRole('button', { name: 'Démarrer la partie locale' }).click();
+  for (const v of ['1', '2']) { // 1 + 2 = 3 so far
+    await page.getByTestId('handoff').getByRole('button').click();
+    await page.getByTestId('entry').getByRole('button', { name: v, exact: true }).click();
+    await page.getByRole('button', { name: 'Valider et passer la main' }).click();
+  }
+  await page.getByTestId('handoff').getByRole('button').click();
+  await expect(page.getByTestId('entry').getByRole('button', { name: '0', exact: true })).toBeDisabled(); // 3 + 0 = 3 cards → forbidden
+  await expect(page.getByTestId('entry').getByRole('button', { name: '1', exact: true })).toBeEnabled();
+});
