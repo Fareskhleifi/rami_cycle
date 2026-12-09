@@ -11,6 +11,7 @@ import LocalNew from './LocalNew';
 import LocalPlay from './LocalPlay';
 import { LocalHistoryDetail, LocalHistoryList } from './LocalHistory';
 import { fmtDate } from '@/lib/utils';
+import { FeedbackSettings } from '@/components/ui/FeedbackSettings';
 
 /**
  * Pass-and-play mode: everything under /local runs on this device only. It deliberately does NOT use the online
@@ -52,6 +53,8 @@ function LocalHome() {
         {game ? <ResumeCard game={game} onDiscard={() => setConfirm(true)} /> : (
           <Link to="/local/new"><Button block size="lg"><Plus className="size-5" />{t('local.new')}</Button></Link>
         )}
+
+        <FeedbackSettings />
 
         <section className="space-y-2">
           <div className="flex items-center justify-between">

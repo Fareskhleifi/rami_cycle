@@ -16,6 +16,7 @@ import {
 } from '@/features/game';
 import { currentRound, eliminationOf, isEliminated, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
 import { cn, fmtDuration } from '@/lib/utils';
+import { cue } from '@/lib/feedback';
 import { PredictionChoice, predictionText } from '@/components/game/PredictionChoice';
 import { ArchiveButton, LeaveButton, LobbyEditor, RemoveSeatButton } from '@/components/game/LifecycleActions';
 
@@ -182,7 +183,7 @@ function PredictionSelector({ cards, forbidden, onSubmit, busy, label }: { cards
     <Card className="space-y-4">
       <div><h3 className="font-bold">{label}</h3>{cards !== 1 && <p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p>}</div>
       <PredictionChoice cards={cards} forbidden={forbidden} value={v} onChange={setV} />
-      <Button block size="lg" loading={busy} disabled={v === null || !online} onClick={() => v !== null && onSubmit(v)}>{t('pred.confirm')}</Button>
+      <Button block size="lg" loading={busy} disabled={v === null || !online} onClick={() => { if (v === null) return; cue('confirm'); onSubmit(v); }}>{t('pred.confirm')}</Button>
     </Card>
   );
 }

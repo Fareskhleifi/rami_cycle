@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n';
+import { cue } from '@/lib/feedback';
 
 type T = ReturnType<typeof useI18n>['t'];
 
@@ -32,7 +33,7 @@ export function PredictionChoice({
           const selected = value === i;
           return (
             <button
-              key={i} type="button" disabled={bad} aria-pressed={selected} onClick={() => onChange(i)}
+              key={i} type="button" disabled={bad} aria-pressed={selected} onClick={() => { cue('tap'); onChange(i); }}
               className={cn(
                 'min-h-14 rounded-xl border font-bold transition active:scale-[0.97] disabled:opacity-30',
                 isOneCard(cards) ? 'text-lg' : 'text-2xl',

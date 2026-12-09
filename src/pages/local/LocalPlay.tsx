@@ -11,6 +11,7 @@ import {
 import { DarkCard, Handoff, LocalHeader, errText } from './parts';
 import { nowIso, useLocalGame } from './useLocalGame';
 import { cn, fmtDuration, signed } from '@/lib/utils';
+import { cue } from '@/lib/feedback';
 import { PredictionChoice, outcomeText, predictionText } from '@/components/game/PredictionChoice';
 
 export default function LocalPlay() {
@@ -111,7 +112,7 @@ function Selector({ cards, forbidden, name, onSubmit }: { cards: number; forbidd
     <Card className="space-y-4" data-testid="entry">
       <div><h3 className="font-bold">{t('local.entry.title', { name })}</h3>{cards !== 1 && <p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p>}</div>
       <PredictionChoice cards={cards} forbidden={forbidden} value={v} onChange={setV} />
-      <Button block size="lg" disabled={v === null} onClick={() => v !== null && onSubmit(v)}>{t('local.entry.confirm')}</Button>
+      <Button block size="lg" disabled={v === null} onClick={() => { if (v === null) return; cue('confirm'); onSubmit(v); }}>{t('local.entry.confirm')}</Button>
     </Card>
   );
 }

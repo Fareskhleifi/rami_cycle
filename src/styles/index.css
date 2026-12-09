@@ -66,3 +66,11 @@ body {
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite linear;
 }
+
+/* Non-essential motion is removed when the player turns it off, or the OS asks for reduced motion. */
+:root[data-motion='off'] *, :root[data-motion='off'] *::before, :root[data-motion='off'] *::after {
+  animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}

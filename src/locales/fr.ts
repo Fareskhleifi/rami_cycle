@@ -203,4 +203,7 @@ export const fr = {
   'archive.done': 'Partie archivée (masquée des listes, rien n’est supprimé).', 'archive.restored': 'Partie désarchivée.',
   'history.archived': 'Archivées',
   'lobby.edit': 'Modifier la partie', 'lobby.edit.saved': 'Partie mise à jour.', 'lobby.remove': 'Retirer {name}',
+  'feedback.title': 'Sons, vibrations et animations', 'feedback.sound': 'Sons', 'feedback.volume': 'Volume',
+  'feedback.haptics': 'Vibrations', 'feedback.unsupported': 'Non disponible sur cet appareil',
+  'feedback.motion': 'Animations non essentielles', 'feedback.hint': 'Le jeu reste entièrement utilisable sans son, sans vibration ni animation.',
 } as const;

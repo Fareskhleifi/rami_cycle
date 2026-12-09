@@ -1,3 +1,4 @@
+import { applyMotion, loadPrefs } from '@/lib/feedback';
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -8,6 +9,7 @@ import LocalApp from '@/pages/local/LocalApp';
 
 registerSW({ immediate: true });
 document.documentElement.dataset.theme = localStorage.getItem('rc.theme') ?? 'light';
+applyMotion(loadPrefs());
 
 // The online app (Supabase) is a separate lazily-loaded chunk: pass-and-play (/local) never loads it,
 // so local games never touch the Supabase client, a session, or the network.
