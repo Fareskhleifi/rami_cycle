@@ -206,4 +206,7 @@ export const fr = {
   'feedback.title': 'Sons, vibrations et animations', 'feedback.sound': 'Sons', 'feedback.volume': 'Volume',
   'feedback.haptics': 'Vibrations', 'feedback.unsupported': 'Non disponible sur cet appareil',
   'feedback.motion': 'Animations non essentielles', 'feedback.hint': 'Le jeu reste entièrement utilisable sans son, sans vibration ni animation.',
+  'help.title': 'Règles et aide', 'help.search': 'Rechercher dans les règles', 'help.empty': 'Aucun résultat',
+  'help.practice': 'Essayez : calculez une manche', 'help.practice.cards': 'Cartes par joueur', 'help.practice.pred': 'Annonce', 'help.practice.actual': 'Réalisé',
+  'help.actual': 'Réalisé', 'help.points': 'Points',
 } as const;

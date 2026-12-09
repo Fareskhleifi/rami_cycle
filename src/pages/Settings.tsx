@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import { useAction, useApp, useGames, usePlayers } from '@/hooks/useApp';
 import { useI18n, type Locale } from '@/lib/i18n';
@@ -58,6 +59,8 @@ export default function Settings() {
           <Seg value={locale} onChange={(l: Locale) => setLocale(l)} options={[['fr', 'Français'], ['ar', 'العربية']]} />
           <Seg value={theme} onChange={(v) => { setTheme(v); applyTheme(v); }} options={[['light', t('settings.theme.light')], ['dark', t('settings.theme.dark')]]} />
         </Card>
+
+        <Link to="/help" className="block"><Button block variant="outline">{t('help.title')}</Button></Link>
 
         <FeedbackSettings />
 

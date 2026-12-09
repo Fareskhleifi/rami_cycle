@@ -61,3 +61,21 @@ test('refresh keeps the game, and the next announcer screen stays private', asyn
   await expect(page.getByTestId('handoff')).toBeVisible(); // back on a handoff screen, not on someone's choice
   await expect(page.locator('body')).not.toContainText('Je gagne');
 });
+
+test('help center works offline: search, official one-card examples, practice calculator', async ({ page, context }) => {
+  await page.goto('/local/help');
+  await context.setOffline(true);
+  await page.getByLabel('Rechercher dans les règles').fill('élimination');
+  await expect(page.getByRole('heading', { name: 'Élimination' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Manche à une carte' })).toHaveCount(0);
+  await page.getByLabel('Rechercher dans les règles').fill('je gagne');
+  const rows = page.locator('#onecard tbody tr');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText('-1');
+  await expect(rows.nth(2)).toContainText('+1');
+  await page.getByLabel('Rechercher dans les règles').fill('');
+  // practice: 5 cards, announce 2, actually 3 → +1
+  await expect(page.getByTestId('practice-result')).toContainText('+1');
+  await page.getByTestId('practice').getByRole('button', { name: '0', exact: true }).first().click(); // announce 0
+  await expect(page.getByTestId('practice-result')).toContainText('+3'); // |0 - 3|
+});
