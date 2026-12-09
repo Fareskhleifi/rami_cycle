@@ -79,6 +79,7 @@ iPhone: open in Safari → Share → *Add to Home Screen*. Android/Chrome: menu 
 ```bash
 npm test                 # unit (rules, scoring, stats, i18n) + DB integration on an in-process Postgres (PGlite)
 npm run test:e2e         # Playwright, iPhone viewport — needs a real Supabase project in .env
+npm run test:e2e:local   # Playwright, local pass-and-play: offline, privacy between turns, one-card outcomes, full game, help center (no Supabase)
 ```
 The DB integration tests run the real migrations and exercise RLS, hidden predictions, turn order, the last-bidder rule,
 host-only actions, correction + audit, game completion, rules v2, one-card outcomes and the game lifecycle (0005).
@@ -98,6 +99,11 @@ Host: edit name/target/winners (lobby only), remove a seat (lobby), cancel (lobb
 results kept), archive/unarchive (hide only, never deletes). Player: leave in the lobby (removed) or in a game in progress
 (withdrawal: stays in the current round, out afterwards, score frozen). The host cannot leave until the host-transfer decision
 (see `PRODUCT_DECISIONS_REQUIRED.md`). These need migration 0005.
+
+## Help, feedback and match story
+- **Rules & help** (`/help`, `/local/help`): searchable, works offline; every worked example is computed by the real scoring function, plus a practice calculator.
+- **Sound / haptics / animations** are optional and off-switchable (Settings, and the local home); reduced-motion is honoured. Play never depends on them.
+- **Match Story**: highlights (winner, best announcer, first elimination, closest finish, one-card record, streak) computed only from recorded rounds; sharing is text-only and user-triggered.
 
 ## Local pass-and-play mode
 Open `/local` (link on the home / onboarding screens): several players share ONE device. No invitation code, no Supabase session, no network.
