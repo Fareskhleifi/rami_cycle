@@ -47,6 +47,16 @@ export const isEliminated = (p: DbGamePlayer): boolean => eliminatedRound(p) !==
 export const participantsOf = (g: DbGame, round: DbRound): DbGamePlayer[] =>
   g.game_players.filter((p) => eliminatedRound(p) === null || eliminatedRound(p)! >= round.round_number);
 
+/**
+ * Is `playerId` a player of this game who no longer takes part in `round` (eliminated before it)?
+ * Returns the round in which they were eliminated, or null (not a player, or still in the game).
+ */
+export const eliminationOf = (g: DbGame, round: DbRound, playerId: string | undefined): { round: number } | null => {
+  const gp = playerId ? g.game_players.find((p) => p.player_id === playerId) : undefined;
+  if (!gp || participantsOf(g, round).some((p) => p.player_id === playerId)) return null;
+  return { round: eliminatedRound(gp) ?? 0 };
+};
+
 /** Rules v2: the survivors of a finished game. Legacy: players at or above the target. */
 export const isWinner = (g: DbGame, p: DbGamePlayer): boolean =>
   g.status === 'finished' && (rulesOf(g) === 2 ? eliminatedRound(p) === null : p.final_score >= g.target_score);

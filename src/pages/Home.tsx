@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n';
 import { api } from '@/services/api';
 import { Avatar, Button, Card, Empty, Field, Input, Sheet, Skeleton } from '@/components/ui/kit';
 import { ConnectionBadge, PageHeader } from '@/components/layout/AppShell';
+import { QueryErrorState } from '@/components/layout/QueryState';
 import { computePlayerStats } from '@/features/game';
 import { toHistory } from '@/services/adapters';
 import { fmtDate } from '@/lib/utils';
@@ -39,7 +40,7 @@ export default function Home() {
           <Link to={`/players/${me.player.id}`} className="text-sm font-semibold text-emerald-900">{t('home.myProfile')}</Link>
         </Card>
 
-        {games.isLoading ? <Skeleton className="h-28" /> : active ? (
+        {games.isError && !games.data ? <QueryErrorState error={games.error} onRetry={() => games.refetch()} /> : games.isLoading ? <Skeleton className="h-28" /> : active ? (
           <Card className="space-y-3 border-emerald-950 bg-emerald-950 text-white">
             <p className="text-xs font-semibold uppercase tracking-wide text-gold">{t('home.activeGame')}</p>
             <p className="text-xl font-bold">{active.name ?? t('game.untitled')}</p>

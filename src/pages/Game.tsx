@@ -9,11 +9,12 @@ import { api } from '@/services/api';
 import type { DbGame, DbPlayer, DbRound } from '@/types/db';
 import { Avatar, Badge, Button, Card, Confirm, Sheet, Skeleton } from '@/components/ui/kit';
 import { ConnectionBadge, PageHeader } from '@/components/layout/AppShell';
+import { QueryErrorState } from '@/components/layout/QueryState';
 import { RoundDetail } from '@/components/game/RoundDetail';
 import {
   canRecordTrick, cardsForRound, nextDealer, pointsFor, tallyTricks, validateActuals,
 } from '@/features/game';
-import { currentRound, isEliminated, isWinner, orderFrom, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
+import { currentRound, eliminationOf, isEliminated, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
 import { cn, fmtDuration } from '@/lib/utils';
 
 export default function GamePage() {
@@ -22,6 +23,9 @@ export default function GamePage() {
   const game = useGame(id);
   const players = usePlayers(me?.group.id);
   const { t } = useI18n();
+  // a failed or empty load must not look like an endless loading screen
+  if (game.isError && !game.data) return <QueryErrorState error={game.error} onRetry={() => game.refetch()} />;
+  if (players.isError && !players.data) return <QueryErrorState error={players.error} onRetry={() => players.refetch()} />;
   if (game.isLoading || !game.data || !players.data) return <div className="space-y-3 p-4"><Skeleton className="h-16" /><Skeleton className="h-64" /></div>;
   const g = game.data;
   const title = g.name ?? t('game.untitled');
@@ -101,12 +105,13 @@ function Lobby({ game, players, title }: { game: DbGame; players: DbPlayer[]; ti
 /* ───────────── Live ───────────── */
 function Live({ game, players, title }: { game: DbGame; players: DbPlayer[]; title: string }) {
   const { t } = useI18n();
-  const { isHost } = useApp();
+  const { me, isHost } = useApp();
   const round = currentRound(game)!;
   const done = sortedRounds(game).filter((r) => r.status === 'completed');
   const last = done.at(-1);
   const seats = [...game.game_players].sort((a, b) => a.seat_order - b.seat_order);
   const submitted = round.prediction_submissions.map((s) => s.player_id);
+  const out = eliminationOf(game, round, me?.player.id); // this device's player was eliminated: spectator view
 
   return (
     <>
@@ -136,13 +141,31 @@ function Live({ game, players, title }: { game: DbGame; players: DbPlayer[]; tit
           })}
         </Card>
 
-        {round.status === 'predicting' && <PredictionPanel game={game} round={round} players={players} />}
-        {round.status === 'revealed' && <RevealPanel game={game} round={round} players={players} />}
-        {round.status === 'playing' && <PlayPanel game={game} round={round} players={players} />}
+        {out && <EliminatedCard game={game} round={round} eliminatedIn={out.round} />}
+        {!out && round.status === 'predicting' && <PredictionPanel game={game} round={round} players={players} />}
+        {!out && round.status === 'revealed' && <RevealPanel game={game} round={round} players={players} />}
+        {!out && round.status === 'playing' && <PlayPanel game={game} round={round} players={players} />}
 
         {last && <RoundDetail game={game} round={last} players={players} canCorrect={isHost} showAck />}
       </div>
     </>
+  );
+}
+
+/** Shown instead of the action panels to a player who is out: explains why and follows the round read-only. */
+function EliminatedCard({ game, round, eliminatedIn }: { game: DbGame; round: DbRound; eliminatedIn: number }) {
+  const { t } = useI18n();
+  const total = participantsOf(game, round).length;
+  const progress =
+    round.status === 'predicting' ? t('elim.progress.predicting', { done: round.prediction_submissions.length, total })
+    : round.status === 'revealed' ? t('elim.progress.revealed')
+    : t('elim.progress.playing', { n: round.tricks.length, total: round.cards_per_player });
+  return (
+    <Card role="status" className="space-y-2 border-bad/40 text-center">
+      <p className="text-lg font-bold">{t('elim.title')}</p>
+      <p className="text-sm text-mute">{t('elim.body', { target: game.target_score, n: eliminatedIn })}</p>
+      <p className="text-sm font-semibold">{progress}</p>
+    </Card>
   );
 }
 

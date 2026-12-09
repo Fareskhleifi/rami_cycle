@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n';
 import { api } from '@/services/api';
 import { Avatar, Badge, Button, Card, Field, Input, Sheet, Skeleton } from '@/components/ui/kit';
 import { PageHeader, ConnectionBadge } from '@/components/layout/AppShell';
+import { QueryErrorState } from '@/components/layout/QueryState';
 import { InviteBlock } from '@/pages/Onboarding';
 import type { DbPlayer } from '@/types/db';
 import { cn } from '@/lib/utils';
@@ -43,7 +44,7 @@ export default function Group() {
             <h2 className="font-bold">{t('home.players')}</h2>
             {isHost && <Button size="sm" variant="outline" disabled={!online} onClick={() => open('new')}><Plus className="size-4" />{t('group.addPlayer')}</Button>}
           </div>
-          {players.isLoading ? <Skeleton className="h-40" /> : players.data?.map((p) => {
+          {players.isError && !players.data ? <QueryErrorState error={players.error} onRetry={() => players.refetch()} /> : players.isLoading ? <Skeleton className="h-40" /> : players.data?.map((p) => {
             const member = members.data?.find((m) => m.player_id === p.id);
             const canEdit = isHost || p.id === me.player.id;
             return (
