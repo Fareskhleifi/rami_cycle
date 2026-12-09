@@ -8,7 +8,8 @@ import { Avatar, Badge, Card, Empty, Skeleton } from '@/components/ui/kit';
 import { PageHeader } from '@/components/layout/AppShell';
 import { RoundDetail } from '@/components/game/RoundDetail';
 import { QueryErrorState } from '@/components/layout/QueryState';
-import { isEliminated, isWinner, rulesOf, scoreSorter, sortedRounds } from '@/services/adapters';
+import { PlayerStatusBadge } from '@/components/game/PlayerStatus';
+import { isWinner, rulesOf, scoreSorter, sortedRounds } from '@/services/adapters';
 import { fmtDate } from '@/lib/utils';
 
 export default function History() {
@@ -80,7 +81,7 @@ export function HistoryGame() {
             <div key={p.id} className="flex items-center gap-3 p-3">
               <Avatar name={name(p.player_id)?.display_name ?? '?'} avatar={name(p.player_id)?.avatar} size={32} />
               <span className="flex-1 font-semibold">{name(p.player_id)?.display_name}</span>
-              {rulesOf(g) === 2 && isEliminated(p) && <Badge tone="bad">{t('game.eliminatedIn', { n: p.eliminated_round ?? 0 })}</Badge>}
+              {rulesOf(g) === 2 && <PlayerStatusBadge player={p} />}
               {rulesOf(g) === 1 && isWinner(g, p) && p.reached_target_round !== null && <Badge tone="gold">{t('round.title', { n: p.reached_target_round })}</Badge>}
               <span className="text-lg font-bold tabular-nums">{p.final_score}</span>
             </div>

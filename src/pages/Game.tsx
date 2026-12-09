@@ -14,12 +14,13 @@ import { RoundDetail } from '@/components/game/RoundDetail';
 import {
   PENALTY_SCORING, buildStory, canRecordTrick, cardsForRound, nextDealer, pointsFor, scoreGame, tallyTricks, validateActuals,
 } from '@/features/game';
-import { completedInputs, currentRound, eliminationOf, isEliminated, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
+import { completedInputs, currentRound, eliminationOf, isEliminated, isWithdrawn, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
 import { cn, fmtDuration } from '@/lib/utils';
 import { cue } from '@/lib/feedback';
 import { PredictionChoice, predictionText } from '@/components/game/PredictionChoice';
 import { StoryCard } from '@/components/game/StoryCard';
-import { ArchiveButton, LeaveButton, LobbyEditor, RemoveSeatButton } from '@/components/game/LifecycleActions';
+import { PlayerStatusBadge } from '@/components/game/PlayerStatus';
+import { AbandonButton, ArchiveButton, LeaveButton, LobbyEditor, RemoveSeatButton } from '@/components/game/LifecycleActions';
 
 export default function GamePage() {
   const { id } = useParams();
@@ -139,7 +140,7 @@ function Live({ game, players, title }: { game: DbGame; players: DbPlayer[]; tit
                 <Avatar name={p?.display_name ?? '?'} avatar={p?.avatar} size={36} />
                 <span className="flex-1 font-semibold">{p?.display_name}
                   {s.player_id === round.dealer_player_id && <span className="ms-1 text-xs text-gold">●</span>}</span>
-                {out && <Badge tone="bad">{t('game.eliminatedIn', { n: s.eliminated_round ?? 0 })}</Badge>}
+                {out && <PlayerStatusBadge player={s} />}
                 {!out && round.status === 'predicting' && (submitted.includes(s.player_id) ? <Lock className="size-4 text-ok" aria-label={t('game.submitted')} /> : <span className="text-xs text-mute">…</span>)}
                 <span className="w-10 text-end text-xl font-bold tabular-nums">{s.final_score}</span>
               </div>
@@ -147,20 +148,21 @@ function Live({ game, players, title }: { game: DbGame; players: DbPlayer[]; tit
           })}
         </Card>
 
-        {out && <EliminatedCard game={game} round={round} eliminatedIn={out.round} />}
+        {out && <EliminatedCard game={game} round={round} eliminatedIn={out.round} withdrawn={game.game_players.some((p) => p.player_id === me?.player.id && isWithdrawn(p))} />}
         {!out && round.status === 'predicting' && <PredictionPanel game={game} round={round} players={players} />}
         {!out && round.status === 'revealed' && <RevealPanel game={game} round={round} players={players} />}
         {!out && round.status === 'playing' && <PlayPanel game={game} round={round} players={players} />}
 
         {last && <RoundDetail game={game} round={last} players={players} canCorrect={isHost} showAck />}
         <LeaveButton game={game} />
+        <AbandonButton game={game} />
       </div>
     </>
   );
 }
 
 /** Shown instead of the action panels to a player who is out: explains why and follows the round read-only. */
-function EliminatedCard({ game, round, eliminatedIn }: { game: DbGame; round: DbRound; eliminatedIn: number }) {
+function EliminatedCard({ game, round, eliminatedIn, withdrawn }: { game: DbGame; round: DbRound; eliminatedIn: number; withdrawn: boolean }) {
   const { t } = useI18n();
   const total = participantsOf(game, round).length;
   const progress =
@@ -169,8 +171,8 @@ function EliminatedCard({ game, round, eliminatedIn }: { game: DbGame; round: Db
     : t('elim.progress.playing', { n: round.tricks.length, total: round.cards_per_player });
   return (
     <Card role="status" className="space-y-2 border-bad/40 text-center">
-      <p className="text-lg font-bold">{t('elim.title')}</p>
-      <p className="text-sm text-mute">{t('elim.body', { target: game.target_score, n: eliminatedIn })}</p>
+      <p className="text-lg font-bold">{t(withdrawn ? 'withdrawn.title' : 'elim.title')}</p>
+      <p className="text-sm text-mute">{withdrawn ? t('withdrawn.body', { n: eliminatedIn + 1 }) : t('elim.body', { target: game.target_score, n: eliminatedIn })}</p>
       <p className="text-sm font-semibold">{progress}</p>
     </Card>
   );
@@ -202,7 +204,7 @@ function PredictionPanel({ game, round, players }: { game: DbGame; round: DbRoun
   const myId = me?.player.id;
   const hasDevice = (id: string) => members.data?.some((m) => m.player_id === id) ?? true;
   const iAmNext = next === myId;
-  const hostActs = !!next && isHost && (game.mode === 'single_device' || !hasDevice(next));
+  const hostActs = !!next && isHost && (game.mode === 'single_device' || !hasDevice(next) || game.game_players.some((p) => p.player_id === next && isWithdrawn(p))); // a player who left may no longer answer: the host does it for them
   const canAct = !!next && (iAmNext || hostActs) && (game.mode !== 'single_device' || iAmNext || hostActs);
   const mineSubmitted = myId ? subs.includes(myId) : false;
   const myValue = round.predictions.find((p) => p.player_id === myId)?.predicted_tricks;
@@ -408,7 +410,7 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
               <span className="w-6 text-center font-bold text-mute">{r.finish_rank}</span>
               <Avatar name={nm(players, r.player_id)?.display_name ?? '?'} avatar={nm(players, r.player_id)?.avatar} size={36} />
               <span className="flex-1 font-semibold">{nm(players, r.player_id)?.display_name}</span>
-              {rulesOf(game) === 2 && isEliminated(r) && <Badge tone="bad">{t('game.eliminatedIn', { n: r.eliminated_round ?? 0 })}</Badge>}
+              {rulesOf(game) === 2 && <PlayerStatusBadge player={r} />}
               {rulesOf(game) === 1 && isWinner(game, r) && r.reached_target_round !== null && <Badge tone="gold">{t('round.title', { n: r.reached_target_round })}</Badge>}
               <span className="text-xl font-bold tabular-nums">{r.final_score}</span>
             </div>

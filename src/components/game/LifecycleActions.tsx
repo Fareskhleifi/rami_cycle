@@ -5,7 +5,7 @@ import { useAction, useApp } from '@/hooks/useApp';
 import { useI18n } from '@/lib/i18n';
 import { api } from '@/services/api';
 import type { DbGame, DbPlayer } from '@/types/db';
-import { Button, Card, Confirm, Field, Input } from '@/components/ui/kit';
+import { Button, Card, Confirm, Field, Input, Sheet } from '@/components/ui/kit';
 
 /** Quit the game: lobby = removed, in progress (rules v2) = withdrawal. The host cannot leave (host transfer is an open decision). */
 export function LeaveButton({ game }: { game: DbGame }) {
@@ -81,5 +81,29 @@ export function RemoveSeatButton({ game, player }: { game: DbGame; player: DbPla
       className="grid size-9 place-items-center rounded-lg text-mute hover:text-bad" onClick={() => run(() => api.lobbyRemovePlayer(game.id, player.id))}>
       <UserMinus className="size-4" />
     </button>
+  );
+}
+
+/** Host stops a game in progress (D10): status becomes "abandoned", rounds already played are kept, an optional reason is audited. */
+export function AbandonButton({ game }: { game: DbGame }) {
+  const { t } = useI18n();
+  const { isHost, online } = useApp();
+  const { run, busy } = useAction();
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  if (!isHost) return null;
+  return (
+    <>
+      <Button block variant="ghost" disabled={!online || busy} onClick={() => setOpen(true)}>{t('game.abandon')}</Button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={t('game.abandon')}>
+        <p className="mb-3 text-sm text-mute">{t('game.abandon.body')}</p>
+        <Field label={t('abandon.reason')}><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></Field>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Button variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+          <Button variant="danger" loading={busy} onClick={async () => { const r = await run(() => api.abandonGame(game.id, reason.trim() || undefined)); setOpen(false); if (r !== undefined) nav('/'); }}>{t('game.abandon')}</Button>
+        </div>
+      </Sheet>
+    </>
   );
 }

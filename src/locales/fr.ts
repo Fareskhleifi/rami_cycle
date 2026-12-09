@@ -216,4 +216,8 @@ export const fr = {
   'story.closest': 'Écart final entre {a} et {b} : {gap} point(s).',
   'story.oneCard': 'Roi de la carte unique : {names} ({count} fois −1).',
   'story.streak': 'Plus longue série d’annonces justes : {names} ({n} d’affilée).',
+  'game.withdrawn': 'A quitté',
+  'withdrawn.title': 'Vous avez quitté la partie',
+  'withdrawn.body': 'Votre score est figé. Vous ne jouez plus à partir de la manche {n}.',
+  'abandon.reason': 'Raison (optionnelle)',
 } as const;

@@ -189,3 +189,49 @@ describe('permissions on the new functions', () => {
     expect(r.rows).toEqual([]);
   });
 });
+
+describe('withdrawn vs eliminated: ranking and rounds (D8 + elimination together)', () => {
+  const six = JSON.stringify({ minCards: 6, maxCards: 6, initialDirection: 'desc', mode: 'pingpong' });
+  const pid = (g: string) => rows<{ player_id: string; eliminated_round: number | null; withdrawn: boolean; finish_rank: number | null; final_score: number }>(U.host, 'select player_id, eliminated_round, withdrawn, finish_rank, final_score from public.game_players where game_id=$1', [g]);
+
+  async function playRound(gid: string, rid: string, roundNo: number, winner: string) {
+    const gps = await pid(gid);
+    const inRound = gps.filter((x) => x.eliminated_round === null || x.eliminated_round >= roundNo).map((x) => x.player_id);
+    for (let pass = 0; pass < inRound.length; pass++)
+      for (const p of inRound) { try { await rpc(owner()[p], 'submit_prediction', rid, p, 0); } catch (e) { /* not this player's turn yet / already announced */ } }
+    await rpc(U.host, 'start_playing', rid);
+    for (let i = 0; i < 6; i++) await rpc(U.host, 'record_trick', rid, winner, i);
+    const actuals = inRound.map((p) => ({ player_id: p, actual: p === winner ? 6 : 0 }));
+    return rpc(U.host, 'complete_round', rid, JSON.stringify(actuals), 6, T);
+  }
+
+  it('a withdrawal never becomes an elimination, a withdrawn player is not scored after leaving, and the ranking is survivors → eliminated (later first) → withdrawn', async () => {
+    await db.exec("update public.games set status = 'cancelled' where status in ('lobby','in_progress')");
+    const gid = (await rpc(U.host, 'create_game', groupId, 'rank-mix', [T, B, C, D], T, 10, 1, scoring, six, 'multi')).game_id as string;
+    let rid: string = await rpc(U.host, 'start_game', gid, 6);
+
+    await rpc(U.b, 'leave_game', gid); // Bob withdraws during round 1 (still counted in it)
+    let r = await playRound(gid, rid, 1, C); // Carl +6
+    expect(r.finished).toBe(false); rid = r.next_round_id;
+    let st = await pid(gid);
+    expect(st.find((x) => x.player_id === B)).toMatchObject({ withdrawn: true, eliminated_round: 1, final_score: 0 });
+    await fails(rpc(U.b, 'submit_prediction', rid, B, 0), 'unknown_player'); // out from round 2
+
+    r = await playRound(gid, rid, 2, C); // Carl +6 = 12 → eliminated (round 2)
+    rid = r.next_round_id;
+    st = await pid(gid);
+    expect(st.find((x) => x.player_id === C)).toMatchObject({ withdrawn: false, eliminated_round: 2 });
+    expect(st.find((x) => x.player_id === B)).toMatchObject({ withdrawn: true, eliminated_round: 1, final_score: 0 }); // frozen, not overwritten
+
+    r = await playRound(gid, rid, 3, D); rid = r.next_round_id; // Dana +6
+    r = await playRound(gid, rid, 4, D); // Dana +6 = 12 → eliminated (round 4) → only Tester left → game over
+    expect(r.finished).toBe(true);
+    st = await pid(gid);
+    const rank = (p: string) => st.find((x) => x.player_id === p)!.finish_rank!;
+    expect(rank(T)).toBeLessThan(rank(D));
+    expect(rank(D)).toBeLessThan(rank(C));   // eliminated later ranks first
+    expect(rank(C)).toBeLessThan(rank(B));   // withdrawn after every eliminated player
+    expect(st.find((x) => x.player_id === B)!.final_score).toBe(0);
+    expect((await game(gid)).status).toBe('finished');
+  });
+});

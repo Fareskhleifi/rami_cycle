@@ -42,6 +42,8 @@ export const toHistory = (g: DbGame): HistoryGame => ({
 export const rulesOf = (g: DbGame): 1 | 2 => g.rules_version ?? 1;
 const eliminatedRound = (p: DbGamePlayer): number | null => p.eliminated_round ?? null;
 export const isEliminated = (p: DbGamePlayer): boolean => eliminatedRound(p) !== null;
+/** Migration 0005: the player LEFT the game (distinct from being eliminated by score). */
+export const isWithdrawn = (p: DbGamePlayer): boolean => p.withdrawn === true;
 
 /** Players who take part in a round: those not eliminated before it (rules v2). Legacy games never eliminate anyone. */
 export const participantsOf = (g: DbGame, round: DbRound): DbGamePlayer[] =>
