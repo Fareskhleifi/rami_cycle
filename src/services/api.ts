@@ -76,6 +76,13 @@ export const api = {
   setReady: (gameId: string, ready: boolean) => rpc('set_ready', { p_game: gameId, p_ready: ready }),
   updateGameScoring: (gameId: string, scoring: ScoringConfig) => rpc('update_game_scoring', { p_game: gameId, p_scoring: scoring }),
   startGame: (gameId: string, firstCards: number) => rpc<string>('start_game', { p_game: gameId, p_first_cards: firstCards }),
+  leaveGame: (gameId: string) => rpc('leave_game', { p_game: gameId }),
+  archiveGame: (gameId: string) => rpc('archive_game', { p_game: gameId }),
+  unarchiveGame: (gameId: string) => rpc('unarchive_game', { p_game: gameId }),
+  updateGameSettings: (gameId: string, s: { name: string; target: number; required: number; sequence: unknown; mode: string }) =>
+    rpc('update_game_settings', { p_game: gameId, p_name: s.name, p_target: s.target, p_required: s.required, p_sequence: s.sequence, p_mode: s.mode }),
+  lobbyAddPlayer: (gameId: string, playerId: string) => rpc('lobby_add_player', { p_game: gameId, p_player: playerId }),
+  lobbyRemovePlayer: (gameId: string, playerId: string) => rpc('lobby_remove_player', { p_game: gameId, p_player: playerId }),
   abandonGame: (gameId: string, reason?: string) => rpc('abandon_game', { p_game: gameId, p_reason: reason ?? null }),
 
   // ── rounds ──
@@ -85,8 +92,9 @@ export const api = {
   forbiddenPrediction: (roundId: string, playerId: string) => rpc<number | null>('forbidden_prediction', { p_round: roundId, p_player: playerId }),
   startPlaying: (roundId: string) => rpc('start_playing', { p_round: roundId }),
   setRecordingMode: (roundId: string, mode: 'live' | 'quick') => rpc('set_recording_mode', { p_round: roundId, p_mode: mode }),
-  recordTrick: (roundId: string, winner: string) => rpc<number>('record_trick', { p_round: roundId, p_winner: winner }),
-  undoTrick: (roundId: string) => rpc<number>('undo_trick', { p_round: roundId }),
+  // expectedCount (migration 0005): a retried or double-tapped request is refused instead of recording a second trick
+  recordTrick: (roundId: string, winner: string, expectedCount: number) => rpc<number>('record_trick', { p_round: roundId, p_winner: winner, p_expected_count: expectedCount }),
+  undoTrick: (roundId: string, expectedCount: number) => rpc<number>('undo_trick', { p_round: roundId, p_expected_count: expectedCount }),
   completeRound: (roundId: string, results: { player_id: string; actual: number; points?: number }[], nextCards: number, nextDealer: string) =>
     rpc<{ finished: boolean; next_round_id: string | null }>('complete_round', {
       p_round: roundId, p_results: results, p_next_cards: nextCards, p_next_dealer: nextDealer,

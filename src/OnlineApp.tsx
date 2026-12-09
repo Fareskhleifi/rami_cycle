@@ -13,6 +13,7 @@ import GamePage, { GameCodeRedirect } from '@/pages/Game';
 import History, { HistoryGame } from '@/pages/History';
 import Stats, { PlayerProfile } from '@/pages/Stats';
 import Settings from '@/pages/Settings';
+import OnlineHelp from '@/pages/OnlineHelp';
 
 /**
  * The online (Supabase) app. Unchanged logic, moved out of main.tsx so it is loaded lazily:
@@ -43,6 +44,7 @@ function Gate() {
           <Route path="stats" element={<Stats />} />
           <Route path="players/:id" element={<PlayerProfile />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="help" element={<OnlineHelp />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       )}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import { useAction, useApp, useGames, usePlayers } from '@/hooks/useApp';
 import { useI18n, type Locale } from '@/lib/i18n';
@@ -8,6 +9,7 @@ import { PageHeader } from '@/components/layout/AppShell';
 import { DEFAULT_SEQUENCE, sequencePreview } from '@/features/game';
 import type { DbGroupSettings } from '@/types/db';
 import { cn } from '@/lib/utils';
+import { FeedbackSettings } from '@/components/ui/FeedbackSettings';
 
 export function applyTheme(theme: string) {
   document.documentElement.dataset.theme = theme;
@@ -57,6 +59,10 @@ export default function Settings() {
           <Seg value={locale} onChange={(l: Locale) => setLocale(l)} options={[['fr', 'Français'], ['ar', 'العربية']]} />
           <Seg value={theme} onChange={(v) => { setTheme(v); applyTheme(v); }} options={[['light', t('settings.theme.light')], ['dark', t('settings.theme.dark')]]} />
         </Card>
+
+        <Link to="/help" className="block"><Button block variant="outline">{t('help.title')}</Button></Link>
+
+        <FeedbackSettings />
 
         {isHost ? (
           <Card className="space-y-4">

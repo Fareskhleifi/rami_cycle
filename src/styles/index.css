@@ -22,9 +22,14 @@
   --color-mute: #9aa6a0;
   --color-line: #25362f;
   --color-surface: #16251f;
+  /* lighter status colours and badge ink keep a readable contrast on dark surfaces */
+  --color-bad: #ec8b8b;
+  --color-ok: #52c993;
+  --color-badge-gold-ink: #f3dfae;
 }
 :root {
   --color-surface: #ffffff;
+  --color-badge-gold-ink: #123b32;
 }
 
 html,
@@ -65,4 +70,12 @@ body {
   background: linear-gradient(90deg, var(--color-line) 25%, transparent 50%, var(--color-line) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite linear;
+}
+
+/* Non-essential motion is removed when the player turns it off, or the OS asks for reduced motion. */
+:root[data-motion='off'] *, :root[data-motion='off'] *::before, :root[data-motion='off'] *::after {
+  animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }

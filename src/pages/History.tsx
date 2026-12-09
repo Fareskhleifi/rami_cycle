@@ -8,7 +8,8 @@ import { Avatar, Badge, Card, Empty, Skeleton } from '@/components/ui/kit';
 import { PageHeader } from '@/components/layout/AppShell';
 import { RoundDetail } from '@/components/game/RoundDetail';
 import { QueryErrorState } from '@/components/layout/QueryState';
-import { isEliminated, isWinner, rulesOf, scoreSorter, sortedRounds } from '@/services/adapters';
+import { PlayerStatusBadge } from '@/components/game/PlayerStatus';
+import { isWinner, rulesOf, scoreSorter, sortedRounds } from '@/services/adapters';
 import { fmtDate } from '@/lib/utils';
 
 export default function History() {
@@ -19,11 +20,13 @@ export default function History() {
   const [player, setPlayer] = useState('');
   const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
 
   const list = useMemo(() => (games.data ?? []).filter((g) =>
     (!player || g.game_players.some((p) => p.player_id === player)) &&
+    (showArchived ? !!g.archived_at : !g.archived_at) &&
     (!status || g.status === status) &&
-    (!from || g.created_at >= from)), [games.data, player, status, from]);
+    (!from || g.created_at >= from)), [games.data, player, status, from, showArchived]);
   const name = (id: string) => players.data?.find((p) => p.id === id)?.display_name ?? '?';
   const sel = 'surface min-h-11 rounded-xl border border-line px-2 text-sm';
 
@@ -41,6 +44,7 @@ export default function History() {
             {['finished', 'in_progress', 'lobby', 'abandoned'].map((s) => <option key={s} value={s}>{t(`game.status.${s}` as never)}</option>)}
           </select>
           <input aria-label={t('history.since')} type="date" className={sel} value={from} onChange={(e) => setFrom(e.target.value)} />
+          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-emerald-900" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />{t('history.archived')}</label>
         </div>
         {games.isError && !games.data ? <QueryErrorState error={games.error} onRetry={() => games.refetch()} /> : games.isLoading ? <Skeleton className="h-40" /> : list.length === 0 ? <Card><Empty title={t('history.empty')} /></Card> : list.map((g) => (
           <Link key={g.id} to={`/history/${g.id}`}>
@@ -77,7 +81,7 @@ export function HistoryGame() {
             <div key={p.id} className="flex items-center gap-3 p-3">
               <Avatar name={name(p.player_id)?.display_name ?? '?'} avatar={name(p.player_id)?.avatar} size={32} />
               <span className="flex-1 font-semibold">{name(p.player_id)?.display_name}</span>
-              {rulesOf(g) === 2 && isEliminated(p) && <Badge tone="bad">{t('game.eliminatedIn', { n: p.eliminated_round ?? 0 })}</Badge>}
+              {rulesOf(g) === 2 && <PlayerStatusBadge player={p} />}
               {rulesOf(g) === 1 && isWinner(g, p) && p.reached_target_round !== null && <Badge tone="gold">{t('round.title', { n: p.reached_target_round })}</Badge>}
               <span className="text-lg font-bold tabular-nums">{p.final_score}</span>
             </div>

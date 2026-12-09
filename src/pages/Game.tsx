@@ -12,10 +12,15 @@ import { ConnectionBadge, PageHeader } from '@/components/layout/AppShell';
 import { QueryErrorState } from '@/components/layout/QueryState';
 import { RoundDetail } from '@/components/game/RoundDetail';
 import {
-  canRecordTrick, cardsForRound, nextDealer, pointsFor, tallyTricks, validateActuals,
+  PENALTY_SCORING, buildStory, canRecordTrick, cardsForRound, nextDealer, pointsFor, scoreGame, tallyTricks, validateActuals,
 } from '@/features/game';
-import { currentRound, eliminationOf, isEliminated, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
+import { completedInputs, currentRound, eliminationOf, isEliminated, isWithdrawn, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
 import { cn, fmtDuration } from '@/lib/utils';
+import { cue } from '@/lib/feedback';
+import { PredictionChoice, predictionText } from '@/components/game/PredictionChoice';
+import { StoryCard } from '@/components/game/StoryCard';
+import { PlayerStatusBadge } from '@/components/game/PlayerStatus';
+import { AbandonButton, ArchiveButton, LeaveButton, LobbyEditor, RemoveSeatButton } from '@/components/game/LifecycleActions';
 
 export default function GamePage() {
   const { id } = useParams();
@@ -31,8 +36,8 @@ export default function GamePage() {
   const title = g.name ?? t('game.untitled');
   if (g.status === 'lobby') return <Lobby game={g} players={players.data} title={title} />;
   if (g.status === 'finished') return <Results game={g} players={players.data} title={title} />;
-  if (g.status === 'abandoned')
-    return (<><PageHeader title={title} back="/" /><p className="p-8 text-center text-mute">{t('game.abandoned')}</p></>);
+  if (g.status === 'abandoned' || g.status === 'cancelled')
+    return (<><PageHeader title={title} back="/" /><div className="space-y-4 p-6 text-center"><p className="text-mute">{t(g.status === 'cancelled' ? 'game.cancelled' : 'game.abandoned')}</p><ArchiveButton game={g} /></div></>);
   return <Live game={g} players={players.data} title={title} />;
 }
 
@@ -69,8 +74,9 @@ function Lobby({ game, players, title }: { game: DbGame; players: DbPlayer[]; ti
             return (
               <Card key={s.id} className="flex items-center gap-3 p-3">
                 <Avatar name={p?.display_name ?? '?'} avatar={p?.avatar} />
-                <span className="flex-1 font-semibold">{p?.display_name}{s.player_id === game.first_dealer_player_id && <Badge tone="gold"> {t('game.dealer')}</Badge>}</span>
+                <span className="flex-1 font-semibold">{p?.display_name}{s.player_id === game.first_dealer_player_id && <span className="ms-2"><Badge tone="gold">{t('game.dealer')}</Badge></span>}</span>
                 {game.mode === 'multi' && !hasDevice && <Badge>{t('group.noDevice')}</Badge>}
+                {isHost && p && <RemoveSeatButton game={game} player={p} />}
                 <Badge tone={s.ready ? 'ok' : 'neutral'}>{s.ready ? t('lobby.ready') : t('lobby.waiting')}</Badge>
               </Card>
             );
@@ -91,10 +97,11 @@ function Lobby({ game, players, title }: { game: DbGame; players: DbPlayer[]; ti
         {isHost ? (
           <div className="space-y-2">
             {game.mode === 'multi' && game.game_players.some((p) => !p.ready) && <p className="text-sm text-mute">{t('lobby.notAllReady')}</p>}
-            <Button block size="lg" loading={busy} disabled={!online} onClick={() => run(() => api.startGame(game.id, cardsForRound(1, seq)))}>{t('lobby.start')}</Button>
+            <LobbyEditor game={game} />
+            <Button block size="lg" loading={busy} disabled={!online || game.game_players.length < 3} onClick={() => run(() => api.startGame(game.id, cardsForRound(1, seq)))}>{t('lobby.start')}</Button>
             <Button block variant="ghost" onClick={() => setAbandon(true)}>{t('game.abandon')}</Button>
           </div>
-        ) : <p className="text-center text-sm text-mute">{t('lobby.hostStarts')}</p>}
+        ) : <><p className="text-center text-sm text-mute">{t('lobby.hostStarts')}</p><LeaveButton game={game} /></>}
       </div>
       <Confirm open={abandon} danger title={t('game.abandon')} body={t('game.abandon.body')} confirmLabel={t('game.abandon')} cancelLabel={t('common.cancel')}
         onConfirm={async () => { await run(() => api.abandonGame(game.id)); nav('/'); }} onClose={() => setAbandon(false)} />
@@ -133,7 +140,7 @@ function Live({ game, players, title }: { game: DbGame; players: DbPlayer[]; tit
                 <Avatar name={p?.display_name ?? '?'} avatar={p?.avatar} size={36} />
                 <span className="flex-1 font-semibold">{p?.display_name}
                   {s.player_id === round.dealer_player_id && <span className="ms-1 text-xs text-gold">●</span>}</span>
-                {out && <Badge tone="bad">{t('game.eliminatedIn', { n: s.eliminated_round ?? 0 })}</Badge>}
+                {out && <PlayerStatusBadge player={s} />}
                 {!out && round.status === 'predicting' && (submitted.includes(s.player_id) ? <Lock className="size-4 text-ok" aria-label={t('game.submitted')} /> : <span className="text-xs text-mute">…</span>)}
                 <span className="w-10 text-end text-xl font-bold tabular-nums">{s.final_score}</span>
               </div>
@@ -141,19 +148,21 @@ function Live({ game, players, title }: { game: DbGame; players: DbPlayer[]; tit
           })}
         </Card>
 
-        {out && <EliminatedCard game={game} round={round} eliminatedIn={out.round} />}
+        {out && <EliminatedCard game={game} round={round} eliminatedIn={out.round} withdrawn={game.game_players.some((p) => p.player_id === me?.player.id && isWithdrawn(p))} />}
         {!out && round.status === 'predicting' && <PredictionPanel game={game} round={round} players={players} />}
         {!out && round.status === 'revealed' && <RevealPanel game={game} round={round} players={players} />}
         {!out && round.status === 'playing' && <PlayPanel game={game} round={round} players={players} />}
 
         {last && <RoundDetail game={game} round={last} players={players} canCorrect={isHost} showAck />}
+        <LeaveButton game={game} />
+        <AbandonButton game={game} />
       </div>
     </>
   );
 }
 
 /** Shown instead of the action panels to a player who is out: explains why and follows the round read-only. */
-function EliminatedCard({ game, round, eliminatedIn }: { game: DbGame; round: DbRound; eliminatedIn: number }) {
+function EliminatedCard({ game, round, eliminatedIn, withdrawn }: { game: DbGame; round: DbRound; eliminatedIn: number; withdrawn: boolean }) {
   const { t } = useI18n();
   const total = participantsOf(game, round).length;
   const progress =
@@ -162,8 +171,8 @@ function EliminatedCard({ game, round, eliminatedIn }: { game: DbGame; round: Db
     : t('elim.progress.playing', { n: round.tricks.length, total: round.cards_per_player });
   return (
     <Card role="status" className="space-y-2 border-bad/40 text-center">
-      <p className="text-lg font-bold">{t('elim.title')}</p>
-      <p className="text-sm text-mute">{t('elim.body', { target: game.target_score, n: eliminatedIn })}</p>
+      <p className="text-lg font-bold">{t(withdrawn ? 'withdrawn.title' : 'elim.title')}</p>
+      <p className="text-sm text-mute">{withdrawn ? t('withdrawn.body', { n: eliminatedIn + 1 }) : t('elim.body', { target: game.target_score, n: eliminatedIn })}</p>
       <p className="text-sm font-semibold">{progress}</p>
     </Card>
   );
@@ -175,20 +184,9 @@ function PredictionSelector({ cards, forbidden, onSubmit, busy, label }: { cards
   const [v, setV] = useState<number | null>(null);
   return (
     <Card className="space-y-4">
-      <div><h3 className="font-bold">{label}</h3><p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p></div>
-      <div className="grid grid-cols-3 gap-2">
-        {Array.from({ length: cards + 1 }, (_, i) => {
-          const bad = i === forbidden;
-          return (
-            <button key={i} disabled={bad} aria-pressed={v === i} onClick={() => setV(i)}
-              className={cn('min-h-14 rounded-xl border text-2xl font-bold', v === i ? 'border-emerald-950 bg-emerald-950 text-white' : 'border-line surface', bad && 'opacity-30 line-through')}>
-              {i}
-            </button>
-          );
-        })}
-      </div>
-      {forbidden !== null && <p className="rounded-xl bg-gold/25 p-3 text-sm">{t('pred.forbidden', { n: forbidden })}</p>}
-      <Button block size="lg" loading={busy} disabled={v === null || !online} onClick={() => v !== null && onSubmit(v)}>{t('pred.confirm')}</Button>
+      <div><h3 className="font-bold">{label}</h3>{cards !== 1 && <p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p>}</div>
+      <PredictionChoice cards={cards} forbidden={forbidden} value={v} onChange={setV} />
+      <Button block size="lg" loading={busy} disabled={v === null || !online} onClick={() => { if (v === null) return; cue('confirm'); onSubmit(v); }}>{t('pred.confirm')}</Button>
     </Card>
   );
 }
@@ -206,7 +204,7 @@ function PredictionPanel({ game, round, players }: { game: DbGame; round: DbRoun
   const myId = me?.player.id;
   const hasDevice = (id: string) => members.data?.some((m) => m.player_id === id) ?? true;
   const iAmNext = next === myId;
-  const hostActs = !!next && isHost && (game.mode === 'single_device' || !hasDevice(next));
+  const hostActs = !!next && isHost && (game.mode === 'single_device' || !hasDevice(next) || game.game_players.some((p) => p.player_id === next && isWithdrawn(p))); // a player who left may no longer answer: the host does it for them
   const canAct = !!next && (iAmNext || hostActs) && (game.mode !== 'single_device' || iAmNext || hostActs);
   const mineSubmitted = myId ? subs.includes(myId) : false;
   const myValue = round.predictions.find((p) => p.player_id === myId)?.predicted_tricks;
@@ -296,7 +294,7 @@ function RevealPanel({ game, round, players }: { game: DbGame; round: DbRound; p
           <div key={id} className="flex items-center gap-3 p-3">
             <Avatar name={nm(players, id)?.display_name ?? '?'} avatar={nm(players, id)?.avatar} size={34} />
             <span className="flex-1 font-semibold">{nm(players, id)?.display_name}</span>
-            <span className="text-2xl font-bold tabular-nums">{round.predictions.find((p) => p.player_id === id)?.predicted_tricks ?? '?'}</span>
+            <span className="text-2xl font-bold tabular-nums">{(() => { const v = round.predictions.find((p) => p.player_id === id)?.predicted_tricks; return v === undefined ? '?' : predictionText(round.cards_per_player, v, t); })()}</span>
           </div>
         ))}
       </Card>
@@ -348,7 +346,7 @@ function PlayPanel({ game, round, players }: { game: DbGame; round: DbRound; pla
           if (live)
             return (
               <button key={id} disabled={busy || !online || !canRecordTrick(tricks.length, round.cards_per_player)}
-                onClick={() => run(() => api.recordTrick(round.id, id))}
+                onClick={() => run(() => api.recordTrick(round.id, id, tricks.length))}
                 className="surface flex min-h-16 items-center gap-2 rounded-xl border border-line p-2 active:scale-[0.97] disabled:opacity-50">{btn}</button>
             );
           return (
@@ -370,7 +368,7 @@ function PlayPanel({ game, round, players }: { game: DbGame; round: DbRound; pla
 
       {isHost && (
         <div className="space-y-2">
-          {live && <Button block variant="outline" disabled={tricks.length === 0 || busy || !online} onClick={() => run(() => api.undoTrick(round.id))}><Undo2 className="size-4" />{t('trick.undo')}</Button>}
+          {live && <Button block variant="outline" disabled={tricks.length === 0 || busy || !online} onClick={() => run(() => api.undoTrick(round.id, tricks.length))}><Undo2 className="size-4" />{t('trick.undo')}</Button>}
           <Button block size="lg" loading={busy} disabled={!complete || !online} onClick={finish}><Trophy className="size-5" />{t('round.finish')}</Button>
           {tricks.length === 0 && <Button block variant="ghost" disabled={!online} onClick={() => run(() => api.setRecordingMode(round.id, live ? 'quick' : 'live'))}>{live ? t('trick.switchQuick') : t('trick.switchLive')}</Button>}
         </div>
@@ -412,7 +410,7 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
               <span className="w-6 text-center font-bold text-mute">{r.finish_rank}</span>
               <Avatar name={nm(players, r.player_id)?.display_name ?? '?'} avatar={nm(players, r.player_id)?.avatar} size={36} />
               <span className="flex-1 font-semibold">{nm(players, r.player_id)?.display_name}</span>
-              {rulesOf(game) === 2 && isEliminated(r) && <Badge tone="bad">{t('game.eliminatedIn', { n: r.eliminated_round ?? 0 })}</Badge>}
+              {rulesOf(game) === 2 && <PlayerStatusBadge player={r} />}
               {rulesOf(game) === 1 && isWinner(game, r) && r.reached_target_round !== null && <Badge tone="gold">{t('round.title', { n: r.reached_target_round })}</Badge>}
               <span className="text-xl font-bold tabular-nums">{r.final_score}</span>
             </div>
@@ -424,8 +422,14 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
           ))}
         </div>
         <div className="space-y-2">
+          {rulesOf(game) === 2 && (
+            <StoryCard title={game.name ?? t('game.untitled')} name={(id) => nm(players, id)?.display_name ?? '?'}
+              highlights={buildStory(scoreGame(completedInputs(game), seatsOf(game).map((s) => s.playerId), PENALTY_SCORING), seatsOf(game).map((s) => s.playerId), { targetScore: game.target_score, requiredWinners: game.required_winners },
+                { finished: true, winners: game.game_players.filter((p) => isWinner(game, p)).map((p) => p.player_id), endedInRound: rounds.at(-1)?.round_number ?? null, left: game.game_players.filter(isWithdrawn).map((p) => p.player_id) })} />
+          )}
           <Link to={`/history/${game.id}`}><Button block variant="outline">{t('results.history')}</Button></Link>
           {isHost && <Button block loading={busy} disabled={!online} onClick={rematch}>{t('results.rematch')}</Button>}
+          <ArchiveButton game={game} />
           <Link to="/"><Button block variant="ghost">{t('results.home')}</Button></Link>
         </div>
       </div>

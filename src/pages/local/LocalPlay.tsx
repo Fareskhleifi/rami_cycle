@@ -6,11 +6,15 @@ import { Avatar, Badge, Button, Card, Confirm } from '@/components/ui/kit';
 import { canRecordTrick, tallyTricks, validateActuals } from '@/features/game';
 import {
   completeRound, currentRound, nameOf, participantsOf, predictionOrderOf, predictionScreen, recordTrick, scoredRounds, scoresNow, setRecording,
-  standings, startPlaying, submitPrediction, undoTrick, visiblePredictions, type LocalGame,
+  standings, startPlaying, submitPrediction, timeline, undoTrick, visiblePredictions, type LocalGame,
 } from '@/features/local/engine';
 import { DarkCard, Handoff, LocalHeader, errText } from './parts';
 import { nowIso, useLocalGame } from './useLocalGame';
 import { cn, fmtDuration, signed } from '@/lib/utils';
+import { cue } from '@/lib/feedback';
+import { StoryCard } from '@/components/game/StoryCard';
+import { buildStory } from '@/features/game';
+import { PredictionChoice, outcomeText, predictionText } from '@/components/game/PredictionChoice';
 
 export default function LocalPlay() {
   const { t } = useI18n();
@@ -79,7 +83,7 @@ export default function LocalPlay() {
                 <div key={id} className="flex items-center gap-3 p-3">
                   <Avatar name={nameOf(game, id)} size={34} />
                   <span className="flex-1 font-semibold">{nameOf(game, id)}</span>
-                  <span className="text-2xl font-bold tabular-nums">{visiblePredictions(round, null)[id]}</span>
+                  <span className="text-2xl font-bold tabular-nums">{predictionText(round.cards, visiblePredictions(round, null)[id], t)}</span>
                 </div>
               ))}
             </Card>
@@ -108,17 +112,9 @@ function Selector({ cards, forbidden, name, onSubmit }: { cards: number; forbidd
   const [v, setV] = useState<number | null>(null);
   return (
     <Card className="space-y-4" data-testid="entry">
-      <div><h3 className="font-bold">{t('local.entry.title', { name })}</h3><p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p></div>
-      <div className="grid grid-cols-3 gap-2">
-        {Array.from({ length: cards + 1 }, (_, i) => (
-          <button key={i} disabled={i === forbidden} aria-pressed={v === i} onClick={() => setV(i)}
-            className={cn('min-h-14 rounded-xl border text-2xl font-bold', v === i ? 'border-emerald-950 bg-emerald-950 text-white' : 'border-line surface', i === forbidden && 'line-through opacity-30')}>
-            {i}
-          </button>
-        ))}
-      </div>
-      {forbidden !== null && <p className="rounded-xl bg-gold/25 p-3 text-sm">{t('pred.forbidden', { n: forbidden })}</p>}
-      <Button block size="lg" disabled={v === null} onClick={() => v !== null && onSubmit(v)}>{t('local.entry.confirm')}</Button>
+      <div><h3 className="font-bold">{t('local.entry.title', { name })}</h3>{cards !== 1 && <p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p>}</div>
+      <PredictionChoice cards={cards} forbidden={forbidden} value={v} onChange={setV} />
+      <Button block size="lg" disabled={v === null} onClick={() => { if (v === null) return; cue('confirm'); onSubmit(v); }}>{t('local.entry.confirm')}</Button>
     </Card>
   );
 }
@@ -142,7 +138,7 @@ function Playing({ game, quick, setQuick, apply }: { game: LocalGame; quick: Rec
             <>
               <Avatar name={nameOf(game, id)} size={36} />
               <span className="flex-1 truncate text-start font-semibold">{nameOf(game, id)}</span>
-              <span className="text-end text-sm tabular-nums"><b className="text-lg">{actuals[id]}</b><span className="text-mute"> / {round.predictions[id]}</span></span>
+              <span className="text-end text-sm tabular-nums"><b className="text-lg">{outcomeText(round.cards, actuals[id], t)}</b><span className="text-mute"> / {predictionText(round.cards, round.predictions[id], t)}</span></span>
             </>
           );
           return live ? (
@@ -204,8 +200,8 @@ export function RoundTable({ game, roundNumber }: { game: LocalGame; roundNumber
             {sr.results.map((x) => (
               <tr key={x.playerId} className="border-t border-line">
                 <td className="py-2">{nameOf(game, x.playerId)}</td>
-                <td className="text-end tabular-nums">{x.predicted}</td>
-                <td className="text-end tabular-nums">{x.actual}</td>
+                <td className="text-end tabular-nums">{predictionText(round.cards, x.predicted, t)}</td>
+                <td className="text-end tabular-nums">{outcomeText(round.cards, x.actual, t)}</td>
                 <td className={cn('text-end font-semibold tabular-nums', x.predicted === x.actual ? 'text-ok' : 'text-bad')}>{signed(x.points)}</td>
                 <td className="text-end tabular-nums">{x.scoreAfter}</td>
               </tr>
@@ -256,6 +252,8 @@ function Results({ game }: { game: LocalGame }) {
           ))}
         </div>
         <div className="space-y-2">
+          <StoryCard title={game.name || t('game.untitled')} name={(id) => nameOf(game, id)}
+            highlights={buildStory(timeline(game).scored, game.players.map((p) => p.id), { targetScore: game.settings.targetScore, requiredWinners: game.settings.requiredWinners })} />
           <Link to={`/local/history/${game.id}`}><Button block variant="outline">{t('results.history')}</Button></Link>
           <Link to="/local/new"><Button block>{t('local.new')}</Button></Link>
           <Link to="/local"><Button block variant="ghost">{t('results.home')}</Button></Link>
