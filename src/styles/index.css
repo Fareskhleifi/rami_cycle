@@ -22,9 +22,14 @@
   --color-mute: #9aa6a0;
   --color-line: #25362f;
   --color-surface: #16251f;
+  /* lighter status colours and badge ink keep a readable contrast on dark surfaces */
+  --color-bad: #ec8b8b;
+  --color-ok: #52c993;
+  --color-badge-gold-ink: #f3dfae;
 }
 :root {
   --color-surface: #ffffff;
+  --color-badge-gold-ink: #123b32;
 }
 
 html,

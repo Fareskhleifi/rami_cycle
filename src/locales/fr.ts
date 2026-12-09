@@ -211,7 +211,7 @@ export const fr = {
   'help.actual': 'Réalisé', 'help.points': 'Points',
   'story.title': 'Le résumé du match', 'story.share': 'Partager le résumé',
   'story.winner': 'Victoire : {names}', 'story.noWinner': 'Aucun survivant : pas de vainqueur.', 'story.decisive': 'La partie s’est décidée à la manche {n}.',
-  'story.accuracy': 'Meilleur annonceur : {names} ({exact} annonces justes sur {rounds} manches).',
+  'story.accuracy': 'Meilleur annonceur : {names} ({exact} annonce(s) juste(s) sur {rounds} manche(s)).',
   'story.firstElim': 'Première élimination : {name}, à la manche {n}.',
   'story.closest': 'Écart final entre {a} et {b} : {gap} point(s).',
   'story.oneCard': 'Roi de la carte unique : {names} ({count} fois −1).',

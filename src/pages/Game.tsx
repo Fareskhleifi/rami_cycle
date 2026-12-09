@@ -74,7 +74,7 @@ function Lobby({ game, players, title }: { game: DbGame; players: DbPlayer[]; ti
             return (
               <Card key={s.id} className="flex items-center gap-3 p-3">
                 <Avatar name={p?.display_name ?? '?'} avatar={p?.avatar} />
-                <span className="flex-1 font-semibold">{p?.display_name}{s.player_id === game.first_dealer_player_id && <Badge tone="gold"> {t('game.dealer')}</Badge>}</span>
+                <span className="flex-1 font-semibold">{p?.display_name}{s.player_id === game.first_dealer_player_id && <span className="ms-2"><Badge tone="gold">{t('game.dealer')}</Badge></span>}</span>
                 {game.mode === 'multi' && !hasDevice && <Badge>{t('group.noDevice')}</Badge>}
                 {isHost && p && <RemoveSeatButton game={game} player={p} />}
                 <Badge tone={s.ready ? 'ok' : 'neutral'}>{s.ready ? t('lobby.ready') : t('lobby.waiting')}</Badge>
@@ -424,7 +424,8 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
         <div className="space-y-2">
           {rulesOf(game) === 2 && (
             <StoryCard title={game.name ?? t('game.untitled')} name={(id) => nm(players, id)?.display_name ?? '?'}
-              highlights={buildStory(scoreGame(completedInputs(game), seatsOf(game).map((s) => s.playerId), PENALTY_SCORING), seatsOf(game).map((s) => s.playerId), { targetScore: game.target_score, requiredWinners: game.required_winners })} />
+              highlights={buildStory(scoreGame(completedInputs(game), seatsOf(game).map((s) => s.playerId), PENALTY_SCORING), seatsOf(game).map((s) => s.playerId), { targetScore: game.target_score, requiredWinners: game.required_winners },
+                { finished: true, winners: game.game_players.filter((p) => isWinner(game, p)).map((p) => p.player_id), endedInRound: rounds.at(-1)?.round_number ?? null, left: game.game_players.filter(isWithdrawn).map((p) => p.player_id) })} />
           )}
           <Link to={`/history/${game.id}`}><Button block variant="outline">{t('results.history')}</Button></Link>
           {isHost && <Button block loading={busy} disabled={!online} onClick={rematch}>{t('results.rematch')}</Button>}

@@ -74,7 +74,7 @@ export type QaState = { group: string; groupId: string; code: string; players: R
 export const loadState = (): QaState | null => (existsSync(QA_STATE) ? (JSON.parse(readFileSync(QA_STATE, 'utf8')) as QaState) : null);
 export const saveState = (s: QaState) => { mkdirSync(AUTH_DIR, { recursive: true }); writeFileSync(QA_STATE, JSON.stringify(s, null, 2)); };
 
-export async function phone(browser: Browser, key: 'host' | 'alice' | 'bob' | 'chloe'): Promise<{ ctx: BrowserContext; page: Page }> {
+export async function phone(browser: Browser, key: 'host' | 'alice' | 'bob' | 'chloe' | 'stranger'): Promise<{ ctx: BrowserContext; page: Page }> {
   mkdirSync(AUTH_DIR, { recursive: true });
   const file = `${AUTH_DIR}/qa-${key}.json`;
   const ctx = await browser.newContext({

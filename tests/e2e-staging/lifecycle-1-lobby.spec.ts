@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { RUN, assertStaging, createGroupUi, joinGroupUi, loadState, manifest, newPlayer, phone, query, rpc, saveState, savePhone, shot } from './helpers';
+import { RUN, assertStaging, createGroupUi, joinGroupUi, loadState, manifest, phone, query, rpc, saveState, savePhone, shot } from './helpers';
 
 /**
  * Lobby lifecycle in a REAL browser against STAGING, with a dedicated group `QA-LIFECYCLE-<run>`.
@@ -43,14 +43,14 @@ test.describe.serial('Staging lifecycle — lobby', () => {
       await expect(H.getByRole('heading', { name: GROUP })).toBeVisible({ timeout: 30_000 });
     }
     code = st.code; ids = st.players;
-    for (const p of [H, A, B, C]) await assertStaging(p);
+    for (const p of [H, A, B, C]) { if (p.url() === 'about:blank') await p.goto('/'); await assertStaging(p); }
     expect(Object.keys(ids).sort()).toEqual(['QA Alice', 'QA Bob', 'QA Chloé', 'QA Host']);
     created.groupId = st.groupId; created.players = ids;
     await shot(H, 'lobby-00-home-host');
   });
 
   test('5.1 invalid join attempt is handled', async ({ browser }) => {
-    const x = await newPlayer(browser, 'stranger'); ctxs.push(x.ctx);
+    const x = await phone(browser, 'stranger'); ctxs.push(x.ctx); // a signed-in user who belongs to NO group
     await x.page.goto('/');
     await x.page.getByRole('tab', { name: 'Rejoindre' }).click();
     await x.page.getByLabel("Code d'invitation").fill('ZZZZZZ');

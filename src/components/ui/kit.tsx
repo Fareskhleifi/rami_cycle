@@ -66,7 +66,7 @@ export const Badge = ({ tone = 'neutral', children }: { tone?: 'neutral' | 'ok' 
       tone === 'neutral' && 'bg-black/5 text-mute',
       tone === 'ok' && 'bg-ok/15 text-ok',
       tone === 'bad' && 'bg-bad/15 text-bad',
-      tone === 'gold' && 'bg-gold/30 text-emerald-950',
+      tone === 'gold' && 'bg-gold/30 text-[var(--color-badge-gold-ink)]',
     )}
   >
     {children}

@@ -52,3 +52,17 @@ describe('Match Story: only what was recorded', () => {
     expect(buildStory(g, seats, { targetScore: 10, requiredWinners: 1 })).toEqual(buildStory(g, seats, { targetScore: 10, requiredWinners: 1 }));
   });
 });
+
+describe('Match Story with players who LEFT (server-recorded outcome)', () => {
+  const g = game([[5, { A: [0, 5], B: [0, 0], C: [0, 0] }], [5, { A: [0, 0], B: [0, 5], C: [0, 0] }]]);
+  it('without the recorded outcome the scores alone cannot tell the game is over', () => {
+    expect(buildStory(g, seats, { targetScore: 10, requiredWinners: 1 }).map((h) => h.kind)).not.toContain('winner');
+  });
+  it('with it: the recorded winner and last round are reported; a player who left is never "first eliminated"', () => {
+    const s = buildStory(g, seats, { targetScore: 5, requiredWinners: 1 }, { finished: true, winners: ['C'], endedInRound: 2, left: ['A', 'B'] });
+    expect(s.find((h) => h.kind === 'winner')).toEqual({ kind: 'winner', playerIds: ['C'] });
+    expect(s.find((h) => h.kind === 'decisive')).toEqual({ kind: 'decisive', round: 2 });
+    expect(s.map((h) => h.kind)).not.toContain('firstElimination');
+    expect(s.map((h) => h.kind)).not.toContain('closest');
+  });
+});

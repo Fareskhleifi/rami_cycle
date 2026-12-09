@@ -59,7 +59,7 @@ test.describe.serial('Staging lifecycle — leaving a game in progress (D8)', ()
       const next = nextToAnnounce(g, r)!;
       if (next === alice) {
         await H.reload();
-        await expect(H.getByText(/pour QA Alice/)).toBeVisible({ timeout: 20_000 });
+        await expect(H.getByRole('heading', { name: 'Annonce de QA Alice' })).toBeVisible({ timeout: 20_000 });
         await shot(H, 'active-04-host-answers-for-withdrawn');
         await H.getByRole('button', { name: '0', exact: true }).click();
         await H.getByRole('button', { name: 'Confirmer ma prédiction' }).click();

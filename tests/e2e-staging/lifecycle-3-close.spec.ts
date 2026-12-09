@@ -13,7 +13,8 @@ test.describe.serial('Staging lifecycle — abandon, archive, freeze, idempotenc
     const s = loadState(); if (!s) throw new Error('run spec 1 first'); st = s;
     const mk = async (k: 'host' | 'alice' | 'bob' | 'chloe') => { const x = await phone(browser, k); ctxs.push(x.ctx); return x.page; };
     H = await mk('host'); A = await mk('alice'); B = await mk('bob'); C = await mk('chloe');
-    await H.goto('/'); await assertStaging(H); await closeOpenGames(H);
+    for (const p of [H, A, B, C]) await p.goto('/'); // the page must be on the app origin before it can use the app's Supabase client
+    await assertStaging(H); await closeOpenGames(H);
   });
   test.afterAll(async () => { await Promise.all(ctxs.map((c) => c.close())); });
 
@@ -89,10 +90,19 @@ test.describe.serial('Staging lifecycle — abandon, archive, freeze, idempotenc
     const g1 = await gameRow(H, gid);
     expect([g1.target_score, g1.rules_version, g1.mode, g1.required_winners]).toEqual([g0.target_score, g0.rules_version, g0.mode, g0.required_winners]);
     expect(g1.game_players.map((p: any) => [p.player_id, p.seat_order, p.final_score]).sort()).toEqual(g0.game_players.map((p: any) => [p.player_id, p.seat_order, p.final_score]).sort());
-    // allowed during the game: per-round recording mode
+    // allowed during the game: per-round dealer (before anyone announced) and recording mode (while playing)
+    const { ids, byId } = P();
     const r = lastRound(g1);
+    expect((await rpc(A, 'set_dealer', { p_round: r.id, p_dealer: ids.bob })).error).toMatch(/not_host/);
+    expect((await rpc(H, 'set_dealer', { p_round: r.id, p_dealer: ids.bob })).error).toBeNull();
+    expect(lastRound(await gameRow(H, gid)).dealer_player_id).toBe(ids.bob);
+    await announceAll({ id: gid }, byId, H, []);
+    expect((await rpc(H, 'start_playing', { p_round: r.id })).error).toBeNull();
+    expect((await rpc(A, 'set_recording_mode', { p_round: r.id, p_mode: 'quick' })).error).not.toBeNull(); // non-host refused
     expect((await rpc(H, 'set_recording_mode', { p_round: r.id, p_mode: 'quick' })).error).toBeNull();
-    expect((await rpc(A, 'set_recording_mode', { p_round: r.id, p_mode: 'live' })).error).not.toBeNull(); // non-host refused
+    expect(lastRound(await gameRow(H, gid)).recording_mode).toBe('quick');
+    // once players have announced, the dealer can no longer be changed
+    expect((await rpc(H, 'set_dealer', { p_round: r.id, p_dealer: ids.chloe })).error).not.toBeNull();
     await rpc(H, 'abandon_game', { p_game: gid, p_reason: 'qa cleanup' });
   });
 
@@ -148,12 +158,15 @@ test.describe.serial('Staging lifecycle — abandon, archive, freeze, idempotenc
     const r = lastRound(await gameRow(H, gid));
     // Alice listens to the predictions table over Realtime while others announce
     await A.goto('/'); 
-    await sdk(A, `window.__ev = []; supabase.channel('qa-sec').on('postgres_changes', { event: '*', schema: 'public', table: 'predictions' }, (p) => window.__ev.push(p)).subscribe(); return true;`);
+    await sdk(A, `window.__ev = []; window.__sub = []; window.__st = ''; supabase.channel('qa-sec').on('postgres_changes', { event: '*', schema: 'public', table: 'predictions' }, (p) => window.__ev.push(p)).on('postgres_changes', { event: '*', schema: 'public', table: 'prediction_submissions' }, (p) => window.__sub.push(p)).subscribe((s) => { window.__st = s; }); return true;`);
+    await expect.poll(() => A.evaluate(() => (window as unknown as { __st: string }).__st), { timeout: 15_000 }).toBe('SUBSCRIBED'); // the listener really is live
     await A.waitForTimeout(2500);
     // the host (first to announce) and others announce; hidden until everyone has
     await announceAllUntil(gid, [ids.alice]);
     const visible = await query<{ player_id: string }>(A, 'predictions', 'player_id', `.eq('round_id','${r.id}')`);
     expect(visible.filter((v) => v.player_id !== ids.alice), 'other players predictions must not be readable before the reveal').toHaveLength(0);
+    const subs = await A.evaluate(() => (window as unknown as { __sub: any[] }).__sub);
+    expect(subs.length, 'positive control: Alice does receive the (non-secret) submission events').toBeGreaterThan(0);
     const evs = await A.evaluate(() => (window as unknown as { __ev: any[] }).__ev);
     expect(evs.filter((e) => e.new && e.new.player_id !== ids.alice), 'no realtime payload may leak another player prediction').toHaveLength(0);
     // a player cannot write scores or results directly, nor read/write another game's data they are not part of

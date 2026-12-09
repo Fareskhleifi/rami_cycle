@@ -44,7 +44,7 @@ export default function History() {
             {['finished', 'in_progress', 'lobby', 'abandoned'].map((s) => <option key={s} value={s}>{t(`game.status.${s}` as never)}</option>)}
           </select>
           <input aria-label={t('history.since')} type="date" className={sel} value={from} onChange={(e) => setFrom(e.target.value)} />
-          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />{t('history.archived')}</label>
+          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-emerald-900" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />{t('history.archived')}</label>
         </div>
         {games.isError && !games.data ? <QueryErrorState error={games.error} onRetry={() => games.refetch()} /> : games.isLoading ? <Skeleton className="h-40" /> : list.length === 0 ? <Card><Empty title={t('history.empty')} /></Card> : list.map((g) => (
           <Link key={g.id} to={`/history/${g.id}`}>
