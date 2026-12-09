@@ -79,3 +79,35 @@ test('help center works offline: search, official one-card examples, practice ca
   await page.getByTestId('practice').getByRole('button', { name: '0', exact: true }).first().click(); // announce 0
   await expect(page.getByTestId('practice-result')).toContainText('+3'); // |0 - 3|
 });
+
+test('full offline game to the end: elimination, winner, and a Match Story from recorded data only', async ({ page, context }) => {
+  await page.goto('/local/new');
+  for (let i = 0; i < NAMES.length; i++) await page.getByLabel(`Joueur ${i + 1}`, { exact: true }).fill(NAMES[i]);
+  await page.getByLabel('Score à atteindre').fill('2');   // eliminated at 2 points
+  await page.getByLabel('Joueurs requis').fill('1');
+  await page.getByLabel('Cartes min.').fill('1');
+  await page.getByLabel('Cartes max.').fill('1');
+  await page.getByRole('button', { name: 'Démarrer la partie locale' }).click();
+  await context.setOffline(true);
+
+  // every round: all say "Je perds"; Alice wins the real trick when she can, so Alice scores +1 each round; others 0.
+  // Alice reaches 2 after round 2 → eliminated; Bob and Chloé remain (2 > 1 required) → continue; then Bob wins +1, +1 → out; Chloé wins.
+  const winners = ['Alice', 'Alice', 'Bob', 'Bob'];
+  for (const w of winners) {
+    if (await page.getByText('Fin de partie', { exact: false }).count()) break;
+    const n = await page.getByTestId('handoff').count();
+    if (!n) break;
+    const active = await page.locator('div.divide-y > div').filter({ hasNotText: 'Éliminé' }).count();
+    for (let i = 0; i < active; i++) {
+      await page.getByTestId('handoff').getByRole('button').click();
+      await page.getByTestId('entry').getByRole('button', { name: 'Je perds', exact: true }).click();
+      await page.getByRole('button', { name: 'Valider et passer la main' }).click();
+    }
+    await page.getByRole('button', { name: 'Commencer les plis' }).click();
+    await page.getByRole('button', { name: new RegExp(w) }).click();
+    await page.getByRole('button', { name: 'Terminer la manche' }).click();
+  }
+  await expect(page.getByTestId('story')).toBeVisible();
+  await expect(page.getByTestId('story')).toContainText('Victoire : Chloé');
+  await expect(page.getByTestId('story')).toContainText('Première élimination : Alice, à la manche 2');
+});

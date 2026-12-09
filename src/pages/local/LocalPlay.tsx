@@ -6,12 +6,14 @@ import { Avatar, Badge, Button, Card, Confirm } from '@/components/ui/kit';
 import { canRecordTrick, tallyTricks, validateActuals } from '@/features/game';
 import {
   completeRound, currentRound, nameOf, participantsOf, predictionOrderOf, predictionScreen, recordTrick, scoredRounds, scoresNow, setRecording,
-  standings, startPlaying, submitPrediction, undoTrick, visiblePredictions, type LocalGame,
+  standings, startPlaying, submitPrediction, timeline, undoTrick, visiblePredictions, type LocalGame,
 } from '@/features/local/engine';
 import { DarkCard, Handoff, LocalHeader, errText } from './parts';
 import { nowIso, useLocalGame } from './useLocalGame';
 import { cn, fmtDuration, signed } from '@/lib/utils';
 import { cue } from '@/lib/feedback';
+import { StoryCard } from '@/components/game/StoryCard';
+import { buildStory } from '@/features/game';
 import { PredictionChoice, outcomeText, predictionText } from '@/components/game/PredictionChoice';
 
 export default function LocalPlay() {
@@ -250,6 +252,8 @@ function Results({ game }: { game: LocalGame }) {
           ))}
         </div>
         <div className="space-y-2">
+          <StoryCard title={game.name || t('game.untitled')} name={(id) => nameOf(game, id)}
+            highlights={buildStory(timeline(game).scored, game.players.map((p) => p.id), { targetScore: game.settings.targetScore, requiredWinners: game.settings.requiredWinners })} />
           <Link to={`/local/history/${game.id}`}><Button block variant="outline">{t('results.history')}</Button></Link>
           <Link to="/local/new"><Button block>{t('local.new')}</Button></Link>
           <Link to="/local"><Button block variant="ghost">{t('results.home')}</Button></Link>

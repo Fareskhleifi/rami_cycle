@@ -209,4 +209,11 @@ export const fr = {
   'help.title': 'Règles et aide', 'help.search': 'Rechercher dans les règles', 'help.empty': 'Aucun résultat',
   'help.practice': 'Essayez : calculez une manche', 'help.practice.cards': 'Cartes par joueur', 'help.practice.pred': 'Annonce', 'help.practice.actual': 'Réalisé',
   'help.actual': 'Réalisé', 'help.points': 'Points',
+  'story.title': 'Le résumé du match', 'story.share': 'Partager le résumé',
+  'story.winner': 'Victoire : {names}', 'story.noWinner': 'Aucun survivant : pas de vainqueur.', 'story.decisive': 'La partie s’est décidée à la manche {n}.',
+  'story.accuracy': 'Meilleur annonceur : {names} ({exact} annonces justes sur {rounds} manches).',
+  'story.firstElim': 'Première élimination : {name}, à la manche {n}.',
+  'story.closest': 'Écart final entre {a} et {b} : {gap} point(s).',
+  'story.oneCard': 'Roi de la carte unique : {names} ({count} fois −1).',
+  'story.streak': 'Plus longue série d’annonces justes : {names} ({n} d’affilée).',
 } as const;

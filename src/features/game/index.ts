@@ -6,3 +6,4 @@ export * from './tricks';
 export * from './scoring';
 export * from './gameEnd';
 export * from './stats';
+export * from './story';

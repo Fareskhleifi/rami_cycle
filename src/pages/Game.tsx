@@ -12,12 +12,13 @@ import { ConnectionBadge, PageHeader } from '@/components/layout/AppShell';
 import { QueryErrorState } from '@/components/layout/QueryState';
 import { RoundDetail } from '@/components/game/RoundDetail';
 import {
-  canRecordTrick, cardsForRound, nextDealer, pointsFor, tallyTricks, validateActuals,
+  PENALTY_SCORING, buildStory, canRecordTrick, cardsForRound, nextDealer, pointsFor, scoreGame, tallyTricks, validateActuals,
 } from '@/features/game';
-import { currentRound, eliminationOf, isEliminated, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
+import { completedInputs, currentRound, eliminationOf, isEliminated, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
 import { cn, fmtDuration } from '@/lib/utils';
 import { cue } from '@/lib/feedback';
 import { PredictionChoice, predictionText } from '@/components/game/PredictionChoice';
+import { StoryCard } from '@/components/game/StoryCard';
 import { ArchiveButton, LeaveButton, LobbyEditor, RemoveSeatButton } from '@/components/game/LifecycleActions';
 
 export default function GamePage() {
@@ -419,6 +420,10 @@ function Results({ game, players, title }: { game: DbGame; players: DbPlayer[]; 
           ))}
         </div>
         <div className="space-y-2">
+          {rulesOf(game) === 2 && (
+            <StoryCard title={game.name ?? t('game.untitled')} name={(id) => nm(players, id)?.display_name ?? '?'}
+              highlights={buildStory(scoreGame(completedInputs(game), seatsOf(game).map((s) => s.playerId), PENALTY_SCORING), seatsOf(game).map((s) => s.playerId), { targetScore: game.target_score, requiredWinners: game.required_winners })} />
+          )}
           <Link to={`/history/${game.id}`}><Button block variant="outline">{t('results.history')}</Button></Link>
           {isHost && <Button block loading={busy} disabled={!online} onClick={rematch}>{t('results.rematch')}</Button>}
           <ArchiveButton game={game} />
