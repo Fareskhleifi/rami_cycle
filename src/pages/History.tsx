@@ -7,7 +7,8 @@ import { api } from '@/services/api';
 import { Avatar, Badge, Card, Empty, Skeleton } from '@/components/ui/kit';
 import { PageHeader } from '@/components/layout/AppShell';
 import { RoundDetail } from '@/components/game/RoundDetail';
-import { sortedRounds } from '@/services/adapters';
+import { QueryErrorState } from '@/components/layout/QueryState';
+import { isEliminated, isWinner, rulesOf, scoreSorter, sortedRounds } from '@/services/adapters';
 import { fmtDate } from '@/lib/utils';
 
 export default function History() {
@@ -41,12 +42,12 @@ export default function History() {
           </select>
           <input aria-label={t('history.since')} type="date" className={sel} value={from} onChange={(e) => setFrom(e.target.value)} />
         </div>
-        {games.isLoading ? <Skeleton className="h-40" /> : list.length === 0 ? <Card><Empty title={t('history.empty')} /></Card> : list.map((g) => (
+        {games.isError && !games.data ? <QueryErrorState error={games.error} onRetry={() => games.refetch()} /> : games.isLoading ? <Skeleton className="h-40" /> : list.length === 0 ? <Card><Empty title={t('history.empty')} /></Card> : list.map((g) => (
           <Link key={g.id} to={`/history/${g.id}`}>
             <Card className="mb-2 space-y-2">
               <div className="flex items-center justify-between"><p className="font-bold">{g.name ?? t('game.untitled')}</p><Badge tone={g.status === 'finished' ? 'ok' : 'neutral'}>{t(`game.status.${g.status}` as never)}</Badge></div>
               <p className="text-xs text-mute">{fmtDate(g.finished_at ?? g.created_at)} · {t('history.rounds', { n: g.rounds.filter((r) => r.status === 'completed').length })}</p>
-              <p className="text-sm">{[...g.game_players].sort((a, b) => b.final_score - a.final_score).map((p) => `${name(p.player_id)} ${p.final_score}`).join(' · ')}</p>
+              <p className="text-sm">{[...g.game_players].sort(scoreSorter(g)).map((p) => `${name(p.player_id)} ${p.final_score}`).join(' · ')}</p>
             </Card>
           </Link>
         ))}
@@ -62,6 +63,7 @@ export function HistoryGame() {
   const game = useGame(id);
   const players = usePlayers(me?.group.id);
   const audit = useQuery({ queryKey: ['audit', id], queryFn: () => api.listAudit(id!), enabled: !!id });
+  if (game.isError && !game.data) return <QueryErrorState error={game.error} onRetry={() => game.refetch()} />;
   if (!game.data || !players.data) return <div className="p-4"><Skeleton className="h-64" /></div>;
   const g = game.data;
   const rounds = sortedRounds(g).filter((r) => r.status === 'completed');
@@ -71,11 +73,12 @@ export function HistoryGame() {
       <PageHeader title={g.name ?? t('game.untitled')} back="/history" />
       <div className="space-y-3 px-4 py-4">
         <Card className="divide-y divide-line p-0">
-          {[...g.game_players].sort((a, b) => (a.finish_rank ?? 99) - (b.finish_rank ?? 99) || b.final_score - a.final_score).map((p) => (
+          {[...g.game_players].sort((a, b) => (a.finish_rank ?? 99) - (b.finish_rank ?? 99) || scoreSorter(g)(a, b)).map((p) => (
             <div key={p.id} className="flex items-center gap-3 p-3">
               <Avatar name={name(p.player_id)?.display_name ?? '?'} avatar={name(p.player_id)?.avatar} size={32} />
               <span className="flex-1 font-semibold">{name(p.player_id)?.display_name}</span>
-              {g.status === 'finished' && p.final_score >= g.target_score && p.reached_target_round !== null && <Badge tone="gold">{t('round.title', { n: p.reached_target_round })}</Badge>}
+              {rulesOf(g) === 2 && isEliminated(p) && <Badge tone="bad">{t('game.eliminatedIn', { n: p.eliminated_round ?? 0 })}</Badge>}
+              {rulesOf(g) === 1 && isWinner(g, p) && p.reached_target_round !== null && <Badge tone="gold">{t('round.title', { n: p.reached_target_round })}</Badge>}
               <span className="text-lg font-bold tabular-nums">{p.final_score}</span>
             </div>
           ))}

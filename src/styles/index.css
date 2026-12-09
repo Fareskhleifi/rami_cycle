@@ -46,8 +46,14 @@ body {
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
-.surface {
-  background: var(--color-surface);
+/*
+ * Must live in the components layer: Tailwind v4 puts utilities in @layer utilities, and UNLAYERED CSS always beats
+ * layered CSS. As a plain rule, `.surface` overrode every `bg-*` utility on a Card (white text on a white card).
+ */
+@layer components {
+  .surface {
+    background: var(--color-surface);
+  }
 }
 
 @keyframes shimmer {

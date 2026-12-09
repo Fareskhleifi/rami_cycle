@@ -24,4 +24,6 @@ export const ar: Partial<Record<keyof typeof fr, string>> = {
   'stats.gamesPlayed': 'الألعاب', 'stats.gamesWon': 'الانتصارات', 'stats.accuracy': 'الدقة', 'stats.points': 'النقاط',
   'err.not_host': 'للمضيف فقط', 'err.invalid_code': 'رمز غير صالح', 'err.not_your_turn': 'ليس دورك',
   'err.sum_equals_cards': 'لا يمكن أن يساوي مجموع التوقّعات عدد الأوراق',
+  'local.enter': 'العب محليًا على هذا الجهاز', 'local.new': 'لعبة محلية جديدة', 'local.resume': 'استئناف اللعبة',
+  'local.handoff.pass': 'مرّر الهاتف إلى {name}', 'local.handoff.iam': 'أنا {name} — متابعة', 'local.start': 'ابدأ اللعبة المحلية',
 };

@@ -4,6 +4,7 @@ import { useApp, useGames, usePlayers } from '@/hooks/useApp';
 import { useI18n } from '@/lib/i18n';
 import { Avatar, Card, Empty, Skeleton } from '@/components/ui/kit';
 import { PageHeader } from '@/components/layout/AppShell';
+import { QueryErrorState } from '@/components/layout/QueryState';
 import { computePlayerStats, headToHead, leaderboard, performanceTrend, type HistoryGame } from '@/features/game';
 import { toHistory } from '@/services/adapters';
 import { fmtDate } from '@/lib/utils';
@@ -13,7 +14,12 @@ function useHistory() {
   const games = useGames(me?.group.id);
   const players = usePlayers(me?.group.id);
   const history: HistoryGame[] = (games.data ?? []).map(toHistory);
-  return { history, players: players.data ?? [], games: games.data ?? [], loading: games.isLoading || players.isLoading };
+  const failed = (games.isError && !games.data) || (players.isError && !players.data);
+  return {
+    history, players: players.data ?? [], games: games.data ?? [], loading: games.isLoading || players.isLoading,
+    error: failed ? (games.error ?? players.error) : null,
+    retry: () => { void games.refetch(); void players.refetch(); },
+  };
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -27,7 +33,7 @@ function Trend({ points }: { points: number[] }) {
 
 export default function Stats() {
   const { t } = useI18n();
-  const { history, players, loading } = useHistory();
+  const { history, players, loading, error, retry } = useHistory();
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const board = leaderboard(players.map((p) => p.id), history);
@@ -36,8 +42,8 @@ export default function Stats() {
   const lists: { title: string; rows: { id: string; v: string; sort: number }[] }[] = [
     { title: t('stats.byWins'), rows: board.map((s) => ({ id: s.playerId, v: `${s.gamesWon}/${s.gamesPlayed}`, sort: s.gamesWon })) },
     { title: t('stats.byAccuracy'), rows: board.filter((s) => s.rounds > 0).map((s) => ({ id: s.playerId, v: pct(s.predictionAccuracy), sort: s.predictionAccuracy })) },
-    { title: t('stats.byAvgScore'), rows: board.filter((s) => s.gamesPlayed > 0).map((s) => ({ id: s.playerId, v: s.avgScorePerGame.toFixed(1), sort: s.avgScorePerGame })) },
-    { title: t('stats.byPoints'), rows: board.filter((s) => s.rounds > 0).map((s) => ({ id: s.playerId, v: String(s.totalPoints), sort: s.totalPoints })) },
+    { title: t('stats.byAvgScore'), rows: board.filter((s) => s.gamesPlayed > 0).map((s) => ({ id: s.playerId, v: s.avgScorePerGame.toFixed(1), sort: -s.avgScorePerGame })) }, // lower is better
+    { title: t('stats.byPoints'), rows: board.filter((s) => s.rounds > 0).map((s) => ({ id: s.playerId, v: String(s.totalPoints), sort: -s.totalPoints })) }, // lower is better
   ];
   const h2h = a && b && a !== b ? headToHead(a, b, history) : null;
   const sel = 'surface min-h-11 w-full rounded-xl border border-line px-2 text-sm';
@@ -46,7 +52,7 @@ export default function Stats() {
     <>
       <PageHeader title={t('nav.stats')} />
       <div className="space-y-4 px-4 py-4">
-        {loading ? <Skeleton className="h-48" /> : !has ? <Card><Empty title={t('stats.empty')} hint={t('stats.empty.hint')} /></Card> : (
+        {error ? <QueryErrorState error={error} onRetry={retry} /> : loading ? <Skeleton className="h-48" /> : !has ? <Card><Empty title={t('stats.empty')} hint={t('stats.empty.hint')} /></Card> : (
           <>
             {lists.map((l) => (
               <Card key={l.title} className="space-y-1">
@@ -88,9 +94,11 @@ export default function Stats() {
 export function PlayerProfile() {
   const { id } = useParams();
   const { t } = useI18n();
-  const { history, players, games, loading } = useHistory();
+  const { history, players, games, loading, error, retry } = useHistory();
   const p = players.find((x) => x.id === id);
-  if (loading || !p) return <div className="p-4"><Skeleton className="h-64" /></div>;
+  if (error) return <QueryErrorState error={error} onRetry={retry} />;
+  if (loading) return <div className="p-4"><Skeleton className="h-64" /></div>;
+  if (!p) return <QueryErrorState error={new Error('not found')} />; // unknown player id
   const s = computePlayerStats(p.id, history);
   const trend = performanceTrend(p.id, history);
   const mine = games.filter((g) => g.game_players.some((x) => x.player_id === p.id));

@@ -22,14 +22,27 @@ export function missingMatrixCells(
   return missing;
 }
 
-/** A real scored game requires a complete configuration the host explicitly confirmed. */
+/**
+ * Rules v2 — fixed penalty scoring (lower is better; negative scores are valid, never clamped).
+ *  - normal round: |predicted − actual|
+ *  - exactly one card: predicting a win (1) AND actually winning the trick (actual = 1) gives −1
+ * "Actually winning" is the actual trick count from the trick log / result entry, i.e. the engine's own result.
+ */
+export function penaltyDelta(cards: number, predicted: number, actual: number): number {
+  if (cards === 1 && predicted === 1 && actual === 1) return -1;
+  return Math.abs(predicted - actual);
+}
+
+/** A real scored game requires a complete configuration the host explicitly confirmed (legacy rules v1 only). */
 export function isScoringReady(cfg: ScoringConfig, minCards = 1, maxCards = 5): boolean {
+  if (cfg.mode === 'penalty') return true;
   if (cfg.mode === 'unconfigured' || !cfg.confirmed) return false;
   if (cfg.mode === 'matrix') return missingMatrixCells(cfg.matrix, minCards, maxCards).length === 0;
   return [cfg.exactPoints, cfg.wrongPoints, cfg.penaltyPerTrick].every(Number.isFinite);
 }
 
 export function pointsFor(cfg: ScoringConfig, cards: number, predicted: number, actual: number): number {
+  if (cfg.mode === 'penalty') return penaltyDelta(cards, predicted, actual);
   if (cfg.mode === 'unconfigured') throw new ScoringNotConfiguredError();
   if (cfg.mode === 'formula') {
     if (predicted === actual) return cfg.exactPoints;

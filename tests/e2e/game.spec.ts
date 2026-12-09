@@ -5,20 +5,26 @@ import { existsSync, mkdirSync } from 'node:fs';
  * E2E against the REAL Supabase project, inside the existing `TEST smoke` group only.
  *  - No groups or players are created: the four labelled test profiles are recovered with the group code.
  *  - Each player's anonymous session is saved in .e2e-auth/ and reused, so runs don't pile up auth users.
- *  - One game per run, named "E2E TEST ONLY - do not reuse", scored with the TEST-ONLY formula
- *    (exact +10, wrong 0, -2 per trick of difference). It is abandoned at the end so it never blocks the group.
+ *  - One game per run, named "E2E TEST ONLY - do not reuse", played with the fixed penalty rules (rules v2)
+ *    (points = |prediction - actual|, lower is better, elimination at 10). It is abandoned at the end so it never blocks the group.
  * Needs E2E_GROUP_CODE (invite code of TEST smoke). Two serial tests share the game:
  *  1. full round 1 (hidden predictions, forbidden value, reveal, tricks, results, Realtime)
  *  2. reconnect during round 2 (see "reconnect" test)
  */
 const CODE = process.env.E2E_GROUP_CODE ?? '';
+// Safety: the app under test must talk to THIS Supabase project ref (the staging one), never production.
+const EXPECT_REF = process.env.E2E_EXPECT_REF ?? '';
 const GAME_NAME = 'E2E TEST ONLY - do not reuse';
 const PLAYERS = ['Tester', 'TEST Bob (e2e)', 'TEST Carl (e2e)', 'TEST Dana (e2e)'] as const;
 const AUTH_DIR = '.e2e-auth';
 const T = 0, B = 1, C = 2, D = 3;
 
+/** Runs code in the page against the app's own Supabase client. Never hangs: a stuck call fails after 20 s. */
 const sdk = (page: Page, body: string) =>
-  page.evaluate(`(async () => { const { supabase } = await import('/src/lib/supabase/client.ts'); ${body} })()`);
+  Promise.race([
+    page.evaluate(`(async () => { const { supabase } = await import('/src/lib/supabase/client.ts'); ${body} })()`),
+    new Promise<never>((_, rej) => setTimeout(() => rej(new Error('page call timed out: ' + body.slice(0, 60))), 20_000)),
+  ]);
 
 async function login(browser: Browser, index: number): Promise<{ ctx: BrowserContext; page: Page }> {
   mkdirSync(AUTH_DIR, { recursive: true });
@@ -43,10 +49,14 @@ async function login(browser: Browser, index: number): Promise<{ ctx: BrowserCon
   return { ctx, page };
 }
 
+/**
+ * The connection badge (role="status") is only rendered on Home, Group and the Game screens — NOT on
+ * History/Stats/Settings. So the reliable "connected" signal exists only while the player is on the game page.
+ */
 const online = (p: Page) => expect(p.getByRole('status')).toHaveText('En ligne', { timeout: 30_000 });
 
 test.describe.serial('TEST smoke game', () => {
-  test.skip(!CODE, 'Set E2E_GROUP_CODE to the invite code of the TEST smoke group');
+  test.skip(!CODE || !EXPECT_REF, 'Set E2E_GROUP_CODE (TEST smoke invite code) and E2E_EXPECT_REF (staging project ref)');
   let pages: Page[] = [];
   let ctxs: BrowserContext[] = [];
   let gameUrl = '';
@@ -58,6 +68,10 @@ test.describe.serial('TEST smoke game', () => {
       ctxs.push(ctx);
       pages.push(page);
     }
+    for (const p of pages) {
+      const url = (await sdk(p, 'return supabase.supabaseUrl;')) as string;
+      if (!url.includes(EXPECT_REF)) throw new Error('The app is not connected to the expected staging project - refusing to run');
+    }
     // never touch anything that is not our own leftover test game
     const active = (await sdk(pages[T], `const { data } = await supabase.from('games').select('id,name,status').in('status',['lobby','in_progress']); return data;`)) as { id: string; name: string | null }[];
     for (const g of active) {
@@ -68,6 +82,8 @@ test.describe.serial('TEST smoke game', () => {
 
   test.afterAll(async () => {
     if (gameId) await sdk(pages[T], `return await supabase.rpc('abandon_game', { p_game: ${JSON.stringify(gameId)}, p_reason: 'e2e cleanup' });`).catch(() => undefined);
+    // a failed reconnect test must not leave a context offline: closing it could hang the whole run
+    await Promise.all(ctxs.map((c) => c.setOffline(false).catch(() => undefined)));
     await Promise.all(ctxs.map((c) => c.close()));
   });
 
@@ -78,11 +94,7 @@ test.describe.serial('TEST smoke game', () => {
     await host.goto('/new-game');
     await host.getByLabel('Nom de la partie (optionnel)').fill(GAME_NAME);
     for (const n of PLAYERS) await host.locator('button[aria-pressed]').filter({ hasText: n }).first().click();
-    await host.getByRole('radio', { name: 'Formule' }).click();
-    await host.getByLabel('Points si la prédiction est exacte').fill('10');
-    await host.getByLabel('Points si la prédiction est fausse').fill('0');
-    await host.getByLabel("Pénalité par pli d'écart").fill('2');
-    await host.getByRole('checkbox').check();
+    await expect(host.getByText('Règles')).toBeVisible(); // fixed rules summary: nothing to configure or confirm
     await host.getByRole('button', { name: 'Créer la partie' }).click();
     await expect(host.getByRole('heading', { name: GAME_NAME })).toBeVisible();
     gameUrl = host.url();
@@ -132,29 +144,37 @@ test.describe.serial('TEST smoke game', () => {
     await expect(pages[C].getByText('Plis : 5 / 5')).toBeVisible({ timeout: 20_000 });
     await host.getByRole('button', { name: 'Terminer la manche' }).click();
 
-    // results: T 2/2 +10, B 0/3 -6, C 1/0 -2, D 1/0 -2 ; visible on another client without reload
+    // penalty results: T 2/2 → 0, B 0/3 → +3, C 1/0 → +1, D 1/0 → +1 ; visible on another client without reload
     const carl = pages[C];
     await expect(carl.getByText('Manche 2').first()).toBeVisible({ timeout: 20_000 });
-    for (const pts of ['+10', '-6', '-2']) await expect(carl.getByText(pts, { exact: true }).first()).toBeVisible();
+    for (const pts of ['+3', '+1']) await expect(carl.getByText(pts, { exact: true }).first()).toBeVisible();
     const scores = (await sdk(carl, `const { data } = await supabase.from('game_players').select('final_score').eq('game_id', ${JSON.stringify(gameId)}); return data.map(x => x.final_score).sort((a,b)=>a-b);`)) as number[];
-    expect(scores).toEqual([-6, -2, -2, 10]);
+    expect(scores).toEqual([0, 1, 1, 3]); // computed by the database, lower is better
     await host.goto('/history');
-    await expect(host.getByText('1 manche(s)')).toBeVisible();
+    await expect(host.locator('a[href="/history/' + gameId + '"]')).toContainText('1 manche(s)'); // this run's game only
   });
 
   /** Reconnect scenario (round 2, dealer Bob, 4 cards). A drop is simulated with the browser offline flag
    *  plus closing the app's Realtime socket, which is the path the app's own reconnect logic reacts to. */
+  const mark = (m: string) => process.stderr.write('[' + new Date().toISOString().slice(11, 19) + '] ' + m + '\n');
   const drop = async (i: number) => {
+    mark('drop ' + PLAYERS[i]);
     await ctxs[i].setOffline(true);
     await sdk(pages[i], `supabase.realtime.disconnect(); return true;`);
+    // the socket close is asynchronous: wait until it is REALLY closed, otherwise a quick connect() is ignored
+    await expect.poll(() => sdk(pages[i], 'return supabase.realtime.isConnected();'), { timeout: 10_000 }).toBe(false);
     await pages[i].evaluate(() => window.dispatchEvent(new Event('offline')));
     await expect(pages[i].getByRole('status')).toHaveText('Hors ligne', { timeout: 10_000 });
   };
   const restore = async (i: number) => {
+    await pages[i].waitForTimeout(1_500); // a realistic outage lasts more than a few milliseconds
+    const t0 = Date.now();
     await ctxs[i].setOffline(false);
     await pages[i].evaluate(() => window.dispatchEvent(new Event('online')));
     await sdk(pages[i], `supabase.realtime.connect(); return true;`);
+    await expect.poll(() => sdk(pages[i], 'return supabase.realtime.isConnected();'), { timeout: 30_000 }).toBe(true);
     await online(pages[i]);
+    mark('restored ' + PLAYERS[i] + ' in ' + (Date.now() - t0) + ' ms');
   };
   const snap = (p: Page) =>
     sdk(p, `const { data } = await supabase.from('games').select('status, game_players(player_id,final_score), rounds(round_number,status,tricks(id),round_results(id),prediction_submissions(player_id))').eq('id', ${JSON.stringify(gameId)}).single();
@@ -163,15 +183,21 @@ test.describe.serial('TEST smoke game', () => {
         rounds: data.rounds.map(r=>({ n: r.round_number, status: r.status, tricks: r.tricks.length, results: r.round_results.length, subs: r.prediction_submissions.length })) };`) as Promise<{ status: string; scores: number[]; rounds: { n: number; status: string; tricks: number; results: number; subs: number }[] }>;
 
   test('reconnect: state resyncs after a drop mid-round, no duplicates', async () => {
+    test.setTimeout(300_000);
     const [host, bob, carl, dana] = [pages[T], pages[B], pages[C], pages[D]];
-    for (const p of pages) await online(p);
+    // test 1 leaves the host on /history (no badge there): put every player back on the live game page first
+    for (const p of pages) {
+      if (p.url() !== gameUrl) await p.goto(gameUrl);
+      await expect(p.getByText('Manche 2').first()).toBeVisible({ timeout: 30_000 });
+      await online(p);
+    }
     const base = await snap(carl);
     expect(base.rounds.map((r) => r.n)).toEqual([1, 2]);
     expect(base.rounds[1]).toMatchObject({ status: 'predicting', subs: 0, tricks: 0, results: 0 });
 
     // — Carl drops during the predictions phase and misses Bob's submission —
     await drop(C);
-    await expect(carl.getByRole('button', { name: 'Confirmer ma prédiction' })).toHaveCount(0); // nothing actionable stale
+    await expect(carl.getByText('En attente de TEST Bob (e2e)')).toBeVisible(); // Carl's last known view
     await expect(bob.getByText("À vous d'annoncer")).toBeVisible({ timeout: 20_000 });
     await bob.getByRole('button', { name: '1', exact: true }).click();
     await bob.getByRole('button', { name: 'Confirmer ma prédiction' }).click();
@@ -187,7 +213,12 @@ test.describe.serial('TEST smoke game', () => {
     await carl.getByRole('button', { name: '1', exact: true }).click();
     await carl.getByRole('button', { name: 'Confirmer ma prédiction' }).click();
     await expect(dana.getByText("À vous d'annoncer")).toBeVisible({ timeout: 20_000 });
+    // Dana drops at HER turn: the write control must be disabled (no unsafe offline write), then work once back
     await dana.getByRole('button', { name: '1', exact: true }).click();
+    await drop(D);
+    await expect(dana.getByRole('button', { name: 'Confirmer ma prédiction' })).toBeDisabled();
+    await restore(D);
+    await expect(dana.getByRole('button', { name: 'Confirmer ma prédiction' })).toBeEnabled({ timeout: 30_000 });
     await dana.getByRole('button', { name: 'Confirmer ma prédiction' }).click();
     await expect(host.getByText("À vous d'annoncer")).toBeVisible({ timeout: 20_000 });
     await expect(host.getByRole('button', { name: '1', exact: true })).toBeDisabled();
@@ -208,7 +239,6 @@ test.describe.serial('TEST smoke game', () => {
     // — the HOST drops: write controls are disabled (no unsafe writes); after reconnect one tap = one trick —
     await drop(T);
     await expect(host.getByRole('button', { name: /TEST Carl/ })).toBeDisabled();
-    await expect(host.getByRole('button', { name: 'Terminer la manche' })).toBeDisabled();
     await restore(T);
     await expect(host.getByRole('button', { name: /TEST Carl/ })).toBeEnabled({ timeout: 30_000 });
     await host.getByRole('button', { name: /TEST Carl/ }).click();

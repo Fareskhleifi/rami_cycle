@@ -6,10 +6,9 @@ import { useI18n } from '@/lib/i18n';
 import { api } from '@/services/api';
 import { Avatar, Button, Card, Field, Input } from '@/components/ui/kit';
 import { PageHeader } from '@/components/layout/AppShell';
-import { ScoringEditor, ScoringSummary } from '@/components/game/ScoringEditor';
 import {
-  DEFAULT_SEQUENCE, MAX_PLAYERS, MIN_PLAYERS, UNCONFIGURED_SCORING, isScoringReady, sequencePreview, validatePlayerCount,
-  type RoundSequenceConfig, type ScoringConfig,
+  DEFAULT_SEQUENCE, MAX_PLAYERS, MIN_PLAYERS, PENALTY_SCORING, sequencePreview, validatePlayerCount,
+  type RoundSequenceConfig,
 } from '@/features/game';
 import { cn } from '@/lib/utils';
 
@@ -27,7 +26,6 @@ export default function NewGame() {
   const [target, setTarget] = useState(s.targetScore ?? 10);
   const [required, setRequired] = useState(s.requiredWinners ?? 2);
   const [seq, setSeq] = useState<RoundSequenceConfig>(s.sequence ?? DEFAULT_SEQUENCE);
-  const [scoring, setScoring] = useState<ScoringConfig>(s.scoring ?? UNCONFIGURED_SCORING);
   const [mode, setMode] = useState<'multi' | 'single_device'>(s.gameMode ?? 'multi');
 
   const toggle = (id: string) => setSeats((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
@@ -37,7 +35,7 @@ export default function NewGame() {
   const nameOf = (id: string) => players.data?.find((p) => p.id === id);
   const preview = useMemo(() => { try { return sequencePreview(10, seq).join(' → '); } catch { return '—'; } }, [seq]);
   const seqOk = seq.minCards >= 1 && seq.maxCards >= seq.minCards && seq.maxCards <= 13;
-  const valid = count === 'ok' && seqOk && target > 0 && required >= 1 && required <= Math.max(seats.length, 1);
+  const valid = count === 'ok' && seqOk && target > 0 && required >= 1 && required < seats.length; // required_winners = survivors: at least one player must be eliminated
   const num = (setter: (n: number) => void) => (e: React.ChangeEvent<HTMLInputElement>) => setter(parseInt(e.target.value || '0', 10) || 0);
 
   if (!me) return null;
@@ -101,17 +99,16 @@ export default function NewGame() {
           </div>
         </section>
 
-        <section className="space-y-2">
-          <h2 className="font-bold">{t('settings.scoring')}</h2>
-          <ScoringEditor value={scoring} onChange={setScoring} minCards={seq.minCards} maxCards={Math.min(seq.maxCards, 13)} />
-        </section>
+        <Card className="space-y-1 text-sm">
+          <h2 className="font-bold">{t('rules.title')}</h2>
+          <p className="text-mute">{t('rules.summary', { target, winners: required })}</p>
+        </Card>
 
         <Card className="space-y-1 text-sm">
           <h2 className="font-bold">{t('newgame.summary')}</h2>
           <p>{seats.length} {t('home.players').toLowerCase()} · {t('settings.target')}: {target} × {required}</p>
           <p>{t('newgame.dealer')}: {effDealer ? nameOf(effDealer)?.display_name : '—'}</p>
-          <p><ScoringSummary cfg={scoring} /></p>
-          {!isScoringReady(scoring, seq.minCards, seq.maxCards) && <p className="text-bad">{t('newgame.scoringNeeded')}</p>}
+          {required >= seats.length && seats.length > 0 && <p className="text-bad">{t('err.required_winners_invalid')}</p>}
         </Card>
       </div>
 
@@ -119,7 +116,7 @@ export default function NewGame() {
         <div className="mx-auto max-w-xl">
           <Button block size="lg" loading={busy} disabled={!valid || !effDealer || !online} onClick={async () => {
             const r = await run(() => api.createGame({
-              groupId: me.group.id, name, playerIds: seats, dealer: effDealer!, target, required, scoring, sequence: seq, mode,
+              groupId: me.group.id, name, playerIds: seats, dealer: effDealer!, target, required, scoring: PENALTY_SCORING, sequence: seq, mode,
               dealerRotation: me.group.settings.dealerRotation ?? 'clockwise',
             }));
             if (r) nav(`/game/${r.game_id}`, { replace: true });

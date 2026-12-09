@@ -5,8 +5,7 @@ import { useI18n, type Locale } from '@/lib/i18n';
 import { api } from '@/services/api';
 import { Button, Card, Field, Input } from '@/components/ui/kit';
 import { PageHeader } from '@/components/layout/AppShell';
-import { ScoringEditor } from '@/components/game/ScoringEditor';
-import { DEFAULT_SEQUENCE, UNCONFIGURED_SCORING, sequencePreview } from '@/features/game';
+import { DEFAULT_SEQUENCE, sequencePreview } from '@/features/game';
 import type { DbGroupSettings } from '@/types/db';
 import { cn } from '@/lib/utils';
 
@@ -34,7 +33,6 @@ export default function Settings() {
   const [target, setTarget] = useState(s.targetScore ?? 10);
   const [required, setRequired] = useState(s.requiredWinners ?? 2);
   const [seq, setSeq] = useState(s.sequence ?? DEFAULT_SEQUENCE);
-  const [scoring, setScoring] = useState(s.scoring ?? UNCONFIGURED_SCORING);
   const [rotation, setRotation] = useState(s.dealerRotation ?? 'clockwise');
   const [mode, setMode] = useState(s.gameMode ?? 'multi');
   const [theme, setTheme] = useState(localStorage.getItem('rc.theme') ?? 'light');
@@ -75,10 +73,9 @@ export default function Settings() {
               <Seg value={rotation} onChange={setRotation} options={[['clockwise', t('settings.rotation.auto')], ['manual', t('settings.rotation.manual')]]} /></div>
             <div><p className="mb-2 text-sm font-medium">{t('newgame.mode')}</p>
               <Seg value={mode} onChange={setMode} options={[['multi', t('newgame.mode.multi')], ['single_device', t('newgame.mode.single')]]} /></div>
-            <h2 className="font-bold">{t('settings.scoring')}</h2>
-            <ScoringEditor value={scoring} onChange={setScoring} minCards={seq.minCards} maxCards={Math.min(13, seq.maxCards)} />
+            <p className="text-xs text-mute">{t('rules.summary', { target, winners: required })}</p>
             <Button block size="lg" loading={busy} disabled={!online || !seqOk || target < 1 || required < 1} onClick={() =>
-              run(() => api.updateGroup(me.group.id, { settings: { targetScore: target, requiredWinners: required, sequence: seq, scoring, dealerRotation: rotation, gameMode: mode } }), t('common.saved'))}>
+              run(() => api.updateGroup(me.group.id, { settings: { targetScore: target, requiredWinners: required, sequence: seq, dealerRotation: rotation, gameMode: mode } }), t('common.saved'))}>
               {t('common.save')}
             </Button>
           </Card>

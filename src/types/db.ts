@@ -14,6 +14,8 @@ export interface DbMember { id: string; group_id: string; auth_user_id: string; 
 export interface DbGamePlayer {
   id: string; game_id: string; player_id: string; seat_order: number; starting_score: number;
   final_score: number; ready: boolean; reached_target_round: number | null; finish_rank: number | null;
+  /** rules v2: round after which the player was eliminated (null = still in the game). Absent on databases without migration 0004. */
+  eliminated_round?: number | null;
 }
 export interface DbTrick { id: string; round_id: string; trick_number: number; winner_player_id: string; recorded_at: string }
 export interface DbResult {
@@ -33,6 +35,8 @@ export interface DbRound {
 export interface DbGame {
   id: string; group_id: string; name: string | null; code: string;
   status: 'lobby' | 'in_progress' | 'finished' | 'abandoned'; mode: 'multi' | 'single_device';
+  /** 1 = legacy rules, 2 = penalty scoring + direct elimination. Absent on databases without migration 0004 (= 1). */
+  rules_version?: 1 | 2;
   target_score: number; required_winners: number; dealer_rotation: 'clockwise' | 'manual';
   scoring_config: ScoringConfig; sequence_config: RoundSequenceConfig; host_user_id: string;
   first_dealer_player_id: string | null; created_at: string; started_at: string | null; finished_at: string | null;

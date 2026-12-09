@@ -17,7 +17,11 @@ export const DEFAULT_SEQUENCE: RoundSequenceConfig = {
 /** matrix[cards][`${predicted}:${actual}`] = points */
 export type ScoringMatrix = Record<string, Record<string, number>>;
 
+/** Rules version 2 = fixed penalty scoring + direct elimination. Version 1 games keep their original behaviour. */
+export const RULES_VERSION = 2;
+
 export type ScoringConfig =
+  | { mode: 'penalty' } // rules v2: the only mode for new games (fixed, not configurable)
   | { mode: 'unconfigured' }
   | {
       mode: 'formula';
@@ -29,6 +33,7 @@ export type ScoringConfig =
   | { mode: 'matrix'; confirmed: boolean; matrix: ScoringMatrix };
 
 export const UNCONFIGURED_SCORING: ScoringConfig = { mode: 'unconfigured' };
+export const PENALTY_SCORING: ScoringConfig = { mode: 'penalty' };
 
 export interface RoundResultInput {
   playerId: Id;

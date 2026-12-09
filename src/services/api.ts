@@ -87,7 +87,7 @@ export const api = {
   setRecordingMode: (roundId: string, mode: 'live' | 'quick') => rpc('set_recording_mode', { p_round: roundId, p_mode: mode }),
   recordTrick: (roundId: string, winner: string) => rpc<number>('record_trick', { p_round: roundId, p_winner: winner }),
   undoTrick: (roundId: string) => rpc<number>('undo_trick', { p_round: roundId }),
-  completeRound: (roundId: string, results: { player_id: string; actual: number; points: number }[], nextCards: number, nextDealer: string) =>
+  completeRound: (roundId: string, results: { player_id: string; actual: number; points?: number }[], nextCards: number, nextDealer: string) =>
     rpc<{ finished: boolean; next_round_id: string | null }>('complete_round', {
       p_round: roundId, p_results: results, p_next_cards: nextCards, p_next_dealer: nextDealer,
     }),

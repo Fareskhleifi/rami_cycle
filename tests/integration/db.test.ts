@@ -101,6 +101,8 @@ describe('full game flow', () => {
     const g = await rpc(U.host, 'create_game', groupId, 'Soirée', players(), pid.host, 6, 2,
       JSON.stringify({ mode: 'unconfigured' }), JSON.stringify(sequence), 'multi');
     gameId = g.game_id;
+    // this suite covers the LEGACY rules (v1): pin the game to them (new games are rules v2, see rules-v2.test.ts)
+    await db.exec(`update games set rules_version = 1, scoring_config = '{"mode":"unconfigured"}' where id = '${gameId}'`);
     await fails(rpc(U.host, 'start_game', gameId, 5), 'scoring_not_configured');
     await fails(rpc(U.b, 'update_game_scoring', gameId, JSON.stringify(formula)), 'not_host');
     await rpc(U.host, 'update_game_scoring', gameId, JSON.stringify(formula));
@@ -209,6 +211,7 @@ describe('winners are the players at/above the target when the game ends', () =>
   it('a player who reached the target then fell back is not ranked among the winners', async () => {
     const ids = [pid.host, pid.b, pid.c, pid.d];
     const g = await rpc(U.host, 'create_game', groupId, 'drop-back', ids, pid.host, 3, 2, JSON.stringify(formula), JSON.stringify(sequence), 'multi');
+    await db.exec(`update games set rules_version = 1, scoring_config = '${JSON.stringify(formula)}' where id = '${g.game_id}'`);
     let rid = await rpc(U.host, 'start_game', g.game_id, 5);
     const play = async (order: [string, string, number][], actual: number[], points: number[], nextCards: number, nextDealer: string) => {
       for (const [u, p, v] of order) await rpc(u, 'submit_prediction', rid, p, v);

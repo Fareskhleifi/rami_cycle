@@ -12,10 +12,12 @@ export interface HistoryRound {
 }
 export interface HistoryGame {
   id: Id;
+  /** 1 = legacy rules (higher score is better), 2 = penalty scoring (lower is better). Missing = 2. */
+  rulesVersion?: 1 | 2;
   finishedAt: string | null;
   completed: boolean;
   playerIds: Id[];
-  /** players who reached the target */
+  /** the winners (rules v2: the survivors when the game ended) */
   winners: Id[];
   finalScores: Record<Id, number>;
   rounds: HistoryRound[];
@@ -39,9 +41,13 @@ export interface PlayerStats {
 
 const div = (a: number, b: number) => (b === 0 ? 0 : a / b);
 
-/** Only completed games count; everything is derived from stored round results. */
+/**
+ * Only completed games count; everything is derived from stored round results.
+ * Penalty scoring (rules v2): LOWER is better, so "best" values are minimums. Legacy v1 games use the opposite
+ * direction and are excluded from these aggregates (they stay visible in history).
+ */
 export function computePlayerStats(playerId: Id, games: HistoryGame[]): PlayerStats {
-  const mine = games.filter((g) => g.completed && g.playerIds.includes(playerId));
+  const mine = games.filter((g) => g.completed && (g.rulesVersion ?? 2) === 2 && g.playerIds.includes(playerId));
   let rounds = 0, tricks = 0, exact = 0, err = 0, points = 0;
   let bestRound: number | null = null;
   for (const g of mine)
@@ -53,7 +59,7 @@ export function computePlayerStats(playerId: Id, games: HistoryGame[]): PlayerSt
           err += Math.abs(x.predicted - x.actual);
           if (x.predicted === x.actual) exact++;
           points += x.points;
-          bestRound = bestRound === null ? x.points : Math.max(bestRound, x.points);
+          bestRound = bestRound === null ? x.points : Math.min(bestRound, x.points);
         }
   const scores = mine.map((g) => g.finalScores[playerId] ?? 0);
   return {
@@ -68,7 +74,7 @@ export function computePlayerStats(playerId: Id, games: HistoryGame[]): PlayerSt
     avgPredictionError: div(err, rounds),
     totalPoints: points,
     avgScorePerGame: div(scores.reduce((a, b) => a + b, 0), scores.length),
-    bestGameScore: scores.length ? Math.max(...scores) : null,
+    bestGameScore: scores.length ? Math.min(...scores) : null,
     bestRoundPoints: bestRound,
   };
 }
@@ -85,14 +91,14 @@ export interface HeadToHead {
   avgScoreB: number;
 }
 
-/** Shared completed games; the higher final score wins the duel. */
+/** Shared completed rules-v2 games; the LOWER final score wins the duel (equal = nobody). */
 export function headToHead(a: Id, b: Id, games: HistoryGame[]): HeadToHead {
-  const shared = games.filter((g) => g.completed && g.playerIds.includes(a) && g.playerIds.includes(b));
+  const shared = games.filter((g) => g.completed && (g.rulesVersion ?? 2) === 2 && g.playerIds.includes(a) && g.playerIds.includes(b));
   let winsA = 0, winsB = 0, sa = 0, sb = 0;
   for (const g of shared) {
     const x = g.finalScores[a] ?? 0, y = g.finalScores[b] ?? 0;
     sa += x; sb += y;
-    if (x > y) winsA++; else if (y > x) winsB++;
+    if (x < y) winsA++; else if (y < x) winsB++;
   }
   return { sharedGames: shared.length, winsA, winsB, avgScoreA: div(sa, shared.length), avgScoreB: div(sb, shared.length) };
 }
