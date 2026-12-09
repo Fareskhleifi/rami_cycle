@@ -11,6 +11,7 @@ import {
 import { DarkCard, Handoff, LocalHeader, errText } from './parts';
 import { nowIso, useLocalGame } from './useLocalGame';
 import { cn, fmtDuration, signed } from '@/lib/utils';
+import { PredictionChoice, outcomeText, predictionText } from '@/components/game/PredictionChoice';
 
 export default function LocalPlay() {
   const { t } = useI18n();
@@ -108,16 +109,8 @@ function Selector({ cards, forbidden, name, onSubmit }: { cards: number; forbidd
   const [v, setV] = useState<number | null>(null);
   return (
     <Card className="space-y-4" data-testid="entry">
-      <div><h3 className="font-bold">{t('local.entry.title', { name })}</h3><p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p></div>
-      <div className="grid grid-cols-3 gap-2">
-        {Array.from({ length: cards + 1 }, (_, i) => (
-          <button key={i} disabled={i === forbidden} aria-pressed={v === i} onClick={() => setV(i)}
-            className={cn('min-h-14 rounded-xl border text-2xl font-bold', v === i ? 'border-emerald-950 bg-emerald-950 text-white' : 'border-line surface', i === forbidden && 'line-through opacity-30')}>
-            {i}
-          </button>
-        ))}
-      </div>
-      {forbidden !== null && <p className="rounded-xl bg-gold/25 p-3 text-sm">{t('pred.forbidden', { n: forbidden })}</p>}
+      <div><h3 className="font-bold">{t('local.entry.title', { name })}</h3>{cards !== 1 && <p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p>}</div>
+      <PredictionChoice cards={cards} forbidden={forbidden} value={v} onChange={setV} />
       <Button block size="lg" disabled={v === null} onClick={() => v !== null && onSubmit(v)}>{t('local.entry.confirm')}</Button>
     </Card>
   );
@@ -204,8 +197,8 @@ export function RoundTable({ game, roundNumber }: { game: LocalGame; roundNumber
             {sr.results.map((x) => (
               <tr key={x.playerId} className="border-t border-line">
                 <td className="py-2">{nameOf(game, x.playerId)}</td>
-                <td className="text-end tabular-nums">{x.predicted}</td>
-                <td className="text-end tabular-nums">{x.actual}</td>
+                <td className="text-end tabular-nums">{predictionText(round.cards, x.predicted, t)}</td>
+                <td className="text-end tabular-nums">{outcomeText(round.cards, x.actual, t)}</td>
                 <td className={cn('text-end font-semibold tabular-nums', x.predicted === x.actual ? 'text-ok' : 'text-bad')}>{signed(x.points)}</td>
                 <td className="text-end tabular-nums">{x.scoreAfter}</td>
               </tr>

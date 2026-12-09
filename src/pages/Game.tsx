@@ -16,6 +16,7 @@ import {
 } from '@/features/game';
 import { currentRound, eliminationOf, isEliminated, isWinner, orderFrom, participantsOf, rulesOf, scoreSorter, seatsOf, sortedRounds } from '@/services/adapters';
 import { cn, fmtDuration } from '@/lib/utils';
+import { PredictionChoice, predictionText } from '@/components/game/PredictionChoice';
 
 export default function GamePage() {
   const { id } = useParams();
@@ -175,19 +176,8 @@ function PredictionSelector({ cards, forbidden, onSubmit, busy, label }: { cards
   const [v, setV] = useState<number | null>(null);
   return (
     <Card className="space-y-4">
-      <div><h3 className="font-bold">{label}</h3><p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p></div>
-      <div className="grid grid-cols-3 gap-2">
-        {Array.from({ length: cards + 1 }, (_, i) => {
-          const bad = i === forbidden;
-          return (
-            <button key={i} disabled={bad} aria-pressed={v === i} onClick={() => setV(i)}
-              className={cn('min-h-14 rounded-xl border text-2xl font-bold', v === i ? 'border-emerald-950 bg-emerald-950 text-white' : 'border-line surface', bad && 'opacity-30 line-through')}>
-              {i}
-            </button>
-          );
-        })}
-      </div>
-      {forbidden !== null && <p className="rounded-xl bg-gold/25 p-3 text-sm">{t('pred.forbidden', { n: forbidden })}</p>}
+      <div><h3 className="font-bold">{label}</h3>{cards !== 1 && <p className="text-sm text-mute">{t('pred.howMany', { n: cards })}</p>}</div>
+      <PredictionChoice cards={cards} forbidden={forbidden} value={v} onChange={setV} />
       <Button block size="lg" loading={busy} disabled={v === null || !online} onClick={() => v !== null && onSubmit(v)}>{t('pred.confirm')}</Button>
     </Card>
   );
@@ -296,7 +286,7 @@ function RevealPanel({ game, round, players }: { game: DbGame; round: DbRound; p
           <div key={id} className="flex items-center gap-3 p-3">
             <Avatar name={nm(players, id)?.display_name ?? '?'} avatar={nm(players, id)?.avatar} size={34} />
             <span className="flex-1 font-semibold">{nm(players, id)?.display_name}</span>
-            <span className="text-2xl font-bold tabular-nums">{round.predictions.find((p) => p.player_id === id)?.predicted_tricks ?? '?'}</span>
+            <span className="text-2xl font-bold tabular-nums">{(() => { const v = round.predictions.find((p) => p.player_id === id)?.predicted_tricks; return v === undefined ? '?' : predictionText(round.cards_per_player, v, t); })()}</span>
           </div>
         ))}
       </Card>

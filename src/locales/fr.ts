@@ -177,4 +177,10 @@ export const fr = {
   'elim.progress.predicting': 'Annonces en cours ({done}/{total})',
   'elim.progress.revealed': 'Prédictions révélées',
   'elim.progress.playing': 'Plis en cours : {n} / {total}',
+  'pred.win': 'Je gagne',
+  'pred.lose': 'Je perds',
+  'pred.oneCard': 'Manche à une carte : annoncez si vous allez gagner ou perdre le pli.',
+  'pred.forbidden.one': 'Vous ne pouvez pas annoncer « {label} » : le total des « Je gagne » serait égal au nombre de cartes.',
+  'round.won': 'Gagne',
+  'round.lost': 'Perd',
 } as const;

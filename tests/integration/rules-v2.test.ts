@@ -210,3 +210,41 @@ describe('simultaneous eliminations and ties', () => {
     await rpc(U.host, 'abandon_game', gid, 'test cleanup');
   });
 });
+
+describe('one-card round: announcements and server-computed outcomes (real RPCs)', () => {
+  const one = JSON.stringify({ minCards: 1, maxCards: 1, initialDirection: 'desc', mode: 'pingpong' });
+  const scoresOf = async (gid: string) => { const st = Object.fromEntries((await standings(gid)).map((x) => [x.player_id, x.final_score])); return [T, B, C, D].map((p) => st[p]); };
+
+  it('nobody says "Je gagne": the last announcer cannot say "Je gagne"; the real winner decides the points', async () => {
+    const { gid, rid } = await newGame('one-a', 10, 2, one);
+    expect((await round(gid, 1)).cards_per_player).toBe(1);
+    await predict(rid, [[T, 0], [B, 0], [C, 0]]);
+    expect(await rpc(U.d, 'forbidden_prediction', rid, D)).toBe(1);
+    await fails(rpc(U.d, 'submit_prediction', rid, D, 1), 'sum_equals_cards');
+    await predict(rid, [[D, 0]]);
+    await completeWith(rid, { [T]: 0, [B]: 0, [C]: 1, [D]: 0 }); // Carl really wins the trick but had said "Je perds" → +1
+    expect(await scoresOf(gid)).toEqual([0, 0, 1, 0]);
+    await rpc(U.host, 'abandon_game', gid, 'test cleanup');
+  });
+
+  it('exactly one "Je gagne": the last announcer must say "Je gagne"; win/win = −1, win/lose = +1', async () => {
+    const { gid, rid } = await newGame('one-b', 10, 2, one);
+    await predict(rid, [[T, 1], [B, 0], [C, 0]]);
+    expect(await rpc(U.d, 'forbidden_prediction', rid, D)).toBe(0);
+    await fails(rpc(U.d, 'submit_prediction', rid, D, 0), 'sum_equals_cards');
+    await predict(rid, [[D, 1]]);
+    await completeWith(rid, { [T]: 0, [B]: 0, [C]: 0, [D]: 1 }); // Dana (said win) wins: −1 ; Tester (said win) loses: +1
+    expect(await scoresOf(gid)).toEqual([1, 0, 0, -1]); // negative score allowed, never clamped
+    await rpc(U.host, 'abandon_game', gid, 'test cleanup');
+  });
+
+  it('two or more "Je gagne": the last announcer is free; "Je perds" / loses = 0', async () => {
+    const { gid, rid } = await newGame('one-c', 10, 2, one);
+    await predict(rid, [[T, 1], [B, 1], [C, 0]]);
+    expect(await rpc(U.d, 'forbidden_prediction', rid, D)).toBeNull();
+    await predict(rid, [[D, 0]]);
+    await completeWith(rid, { [T]: 1, [B]: 0, [C]: 0, [D]: 0 }); // Tester wins (−1); Bob said win and lost (+1); others 0
+    expect(await scoresOf(gid)).toEqual([-1, 1, 0, 0]);
+    await rpc(U.host, 'abandon_game', gid, 'test cleanup');
+  });
+});

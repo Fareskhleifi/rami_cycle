@@ -9,6 +9,7 @@ import { Avatar, Badge, Button, Card, Sheet } from '@/components/ui/kit';
 import { applyCorrection, currentScores, validateActuals } from '@/features/game';
 import { completedInputs, orderFrom } from '@/services/adapters';
 import { cn, signed } from '@/lib/utils';
+import { outcomeText, predictionText } from '@/components/game/PredictionChoice';
 
 /** Everything needed to verify a disputed round: dealer, order, predictions, actuals, points, tricks, totals. */
 export function RoundDetail({
@@ -51,8 +52,8 @@ export function RoundDetail({
             {rows.map(({ id, r }) => (
               <tr key={id} className="border-t border-line">
                 <td className="py-2"><span className="flex items-center gap-2"><Avatar name={p(id)?.display_name ?? '?'} avatar={p(id)?.avatar} size={26} />{p(id)?.display_name}</span></td>
-                <td className="text-end tabular-nums">{r!.predicted_tricks}</td>
-                <td className="text-end tabular-nums">{r!.actual_tricks}</td>
+                <td className="text-end tabular-nums">{predictionText(round.cards_per_player, r!.predicted_tricks, t)}</td>
+                <td className="text-end tabular-nums">{outcomeText(round.cards_per_player, r!.actual_tricks, t)}</td>
                 <td className={cn('text-end font-semibold tabular-nums', r!.predicted_tricks === r!.actual_tricks ? 'text-ok' : 'text-bad')}>
                   <span className="inline-flex items-center gap-1">{r!.predicted_tricks === r!.actual_tricks ? <Check className="size-3.5" /> : null}{signed(r!.points_earned)}</span>
                 </td>
