@@ -29,7 +29,7 @@ beforeAll(async () => {
 const q = async <T = Record<string, unknown>>(sql: string) => (await db.query<T>(sql)).rows;
 
 it('has the expected migration files, in order, with no extensions or destructive statements', () => {
-  expect(readdirSync(dir).sort()).toEqual(['0001_schema_rls.sql', '0002_functions.sql', '0003_winners_at_end.sql', '0004_penalty_elimination_rules.sql']);
+  expect(readdirSync(dir).sort()).toEqual(['0001_schema_rls.sql', '0002_functions.sql', '0003_winners_at_end.sql', '0004_penalty_elimination_rules.sql', '0005_lifecycle.sql']);
   for (const f of readdirSync(dir)) {
     const sql = readFileSync(join(dir, f), 'utf8');
     expect(sql).not.toMatch(/create extension|drop (table|schema)|truncate|alter (database|system)/i);
@@ -50,13 +50,13 @@ it('adds every game table to the supabase_realtime publication', async () => {
   expect(p).toEqual(TABLES.filter((t) => t !== 'groups'));
 });
 
-it('anon has no table or function access; authenticated can only read tables and call the 20 RPCs', async () => {
+it('anon has no table or function access; authenticated can only read tables and call the 26 RPCs', async () => {
   const anon = await q<{ n: number }>(`select count(*)::int n from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'`);
   expect(anon[0].n).toBe(0);
   const anonFn = await q<{ n: number }>(`select count(*)::int n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')`);
   expect(anonFn[0].n).toBe(0);
   const authFn = await q<{ n: number }>(`select count(*)::int n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')`);
-  expect(authFn[0].n).toBe(20);
+  expect(authFn[0].n).toBe(26);
   // writes from the client are only possible through RPC, except the explicitly granted columns
   for (const t of TABLES.filter((x) => !['players', 'groups'].includes(x)))
     for (const priv of ['insert', 'update', 'delete'])
