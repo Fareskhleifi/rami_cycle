@@ -319,6 +319,6 @@ describe('12 the online game stays untouched', () => {
     ];
     expect(previous.filter((k) => !(k in shared))).toEqual([]);
     expect(Object.keys(shared).filter((k) => !previous.includes(k)).sort())
-      .toEqual(['PENALTY_SCORING', 'RULES_VERSION', 'evaluateElimination', 'nextActiveDealer', 'penaltyDelta']);
+      .toEqual(['PENALTY_SCORING', 'RULES_VERSION', 'buildStory', 'evaluateElimination', 'nextActiveDealer', 'penaltyDelta']);
   });
 });
