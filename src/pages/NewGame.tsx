@@ -90,12 +90,17 @@ export default function NewGame() {
 
         <section className="space-y-2">
           <h2 className="font-bold">{t('newgame.mode')}</h2>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid gap-2">
             {(['multi', 'single_device'] as const).map((m) => (
-              <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)} className={cn('min-h-14 rounded-xl border p-2 text-sm font-semibold', mode === m ? 'border-emerald-950 bg-emerald-950 text-white' : 'border-line surface')}>
-                {t(m === 'multi' ? 'newgame.mode.multi' : 'newgame.mode.single')}
+              <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)} className={cn('min-h-14 rounded-xl border p-3 text-start', mode === m ? 'border-emerald-950 bg-emerald-950 text-white' : 'border-line surface')}>
+                <span className="block text-sm font-semibold">{t(m === 'multi' ? 'newgame.mode.multi' : 'newgame.mode.single')}</span>
+                <span className="block text-xs opacity-80">{t(m === 'multi' ? 'newgame.mode.multi.desc' : 'newgame.mode.single.desc')}</span>
               </button>
             ))}
+            <div aria-disabled className="rounded-xl border border-dashed border-line p-3 opacity-60">
+              <span className="block text-sm font-semibold">{t('newgame.mode.virtual')}</span>
+              <span className="block text-xs">{t('newgame.mode.virtual.desc')}</span>
+            </div>
           </div>
         </section>
 
