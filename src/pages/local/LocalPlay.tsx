@@ -80,7 +80,7 @@ export default function LocalPlay() {
                 <div key={id} className="flex items-center gap-3 p-3">
                   <Avatar name={nameOf(game, id)} size={34} />
                   <span className="flex-1 font-semibold">{nameOf(game, id)}</span>
-                  <span className="text-2xl font-bold tabular-nums">{visiblePredictions(round, null)[id]}</span>
+                  <span className="text-2xl font-bold tabular-nums">{predictionText(round.cards, visiblePredictions(round, null)[id], t)}</span>
                 </div>
               ))}
             </Card>
@@ -135,7 +135,7 @@ function Playing({ game, quick, setQuick, apply }: { game: LocalGame; quick: Rec
             <>
               <Avatar name={nameOf(game, id)} size={36} />
               <span className="flex-1 truncate text-start font-semibold">{nameOf(game, id)}</span>
-              <span className="text-end text-sm tabular-nums"><b className="text-lg">{actuals[id]}</b><span className="text-mute"> / {round.predictions[id]}</span></span>
+              <span className="text-end text-sm tabular-nums"><b className="text-lg">{outcomeText(round.cards, actuals[id], t)}</b><span className="text-mute"> / {predictionText(round.cards, round.predictions[id], t)}</span></span>
             </>
           );
           return live ? (

@@ -1,0 +1,63 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** One-card game on ONE shared phone, played fully offline. Verifies privacy between turns and the four official outcomes. */
+const NAMES = ['Alice', 'Bob', 'Chloé'];
+
+async function startOneCardGame(page: Page) {
+  await page.goto('/local/new');
+  for (let i = 0; i < NAMES.length; i++) await page.getByLabel(`Joueur ${i + 1}`, { exact: true }).fill(NAMES[i]);
+  await page.getByLabel('Cartes min.').fill('1');
+  await page.getByLabel('Cartes max.').fill('1');
+  await page.getByRole('button', { name: 'Démarrer la partie locale' }).click();
+}
+
+/** Each player in turn: handoff screen (names only) → "I am X" → choose → confirm. Returns the handoff texts seen. */
+async function announceAll(page: Page, choices: Record<string, 'Je gagne' | 'Je perds'>) {
+  const seen: string[] = [];
+  for (let i = 0; i < NAMES.length; i++) {
+    const handoff = page.getByTestId('handoff');
+    await expect(handoff).toBeVisible();
+    seen.push(await page.locator('body').innerText());
+    const who = (await handoff.getByRole('button').innerText()).replace(/^Je suis /, '').replace(/ — Continuer$/, '');
+    await handoff.getByRole('button').click();
+    await expect(page.getByTestId('entry')).toBeVisible();
+    await page.getByTestId('entry').getByRole('button', { name: choices[who], exact: true }).click();
+    await page.getByRole('button', { name: 'Valider et passer la main' }).click();
+  }
+  return seen;
+}
+
+test('offline one-card round: private announcements, reveal, real winner, official scoring', async ({ page, context }) => {
+  await startOneCardGame(page);
+  await context.setOffline(true); // from here on, no network at all
+
+  // Alice and Bob announce "Je perds"; the last announcer cannot make the sum equal 1 → whoever is last is told which value is forbidden
+  const seen = await announceAll(page, { Alice: 'Je perds', Bob: 'Je perds', 'Chloé': 'Je perds' });
+
+  // privacy: no handoff screen ever shows an announcement
+  for (const text of seen) expect(text).not.toMatch(/Je gagne|Je perds/);
+
+  // reveal shows all three announcements with the one-card wording
+  await expect(page.getByText('Prédictions révélées')).toBeVisible();
+  await expect(page.getByText('Je perds', { exact: true })).toHaveCount(3);
+  await page.getByRole('button', { name: 'Commencer les plis' }).click();
+
+  // the real card play decides: Bob wins the single trick although he said "Je perds" → +1
+  await page.getByRole('button', { name: /Bob/ }).click();
+  await page.getByRole('button', { name: 'Terminer la manche' }).click();
+
+  const score = (n: string) => page.locator('div.divide-y > div', { hasText: n }).first().locator('span.tabular-nums').last();
+  await expect(score('Bob')).toHaveText('1');
+  await expect(score('Alice')).toHaveText('0');
+  await expect(score('Chloé')).toHaveText('0');
+});
+
+test('refresh keeps the game, and the next announcer screen stays private', async ({ page }) => {
+  await startOneCardGame(page);
+  await page.getByTestId('handoff').getByRole('button').click();
+  await page.getByTestId('entry').getByRole('button', { name: 'Je gagne', exact: true }).click();
+  await page.getByRole('button', { name: 'Valider et passer la main' }).click();
+  await page.reload();
+  await expect(page.getByTestId('handoff')).toBeVisible(); // back on a handoff screen, not on someone's choice
+  await expect(page.locator('body')).not.toContainText('Je gagne');
+});
